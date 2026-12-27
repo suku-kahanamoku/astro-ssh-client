@@ -4,11 +4,29 @@ Vývojová konzole pro Contabo Workspace.
 
 ## Spuštění na Contabu
 
-Na Contabu běží sestavená aplikace v `/opt/astro-ssh-client` jako služba
+Na Contabu běží sestavená aplikace v `/home/workspace/astro/astro-ssh-client` jako služba
 `astro-ssh-client.service`. V režimu `WORKSPACE_ON_SERVER=1` čte projekty
 z `/home/workspace` a používá OpenCode na `127.0.0.1:4096` přímo. Služba
 přebírá přístupové údaje OpenCode ze serverového souboru `/etc/opencode-workspace.env`.
 Samostatné přihlášení do webu je v privátním adresáři služby.
+
+Změny nejdřív commitni a pushni na GitHub. Na Contabu aktualizuj čistý checkout
+větve `main` jako uživatel `ubuntu`. Po úspěšném sestavení restartuj službu.
+
+```sh
+set -e
+cd /home/workspace/astro/astro-ssh-client
+test "$(git branch --show-current)" = main
+test -z "$(git status --porcelain)"
+git pull --ff-only
+npm ci
+npm test
+npm run build
+sudo install -m 0644 astro-ssh-client.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl restart astro-ssh-client.service
+sudo systemctl is-active astro-ssh-client.service
+```
 
 Na počítači s přístupem přes SSH si zobraz údaje pro přihlášení a otevři tunel.
 

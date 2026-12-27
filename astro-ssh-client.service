@@ -7,7 +7,7 @@ Wants=opencode-workspace.service
 Type=simple
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/opt/astro-ssh-client
+WorkingDirectory=/home/workspace/astro/astro-ssh-client
 Environment=HOST=127.0.0.21 PORT=4321 NODE_ENV=production WORKSPACE_ON_SERVER=1
 Environment=XDG_STATE_HOME=/var/lib/astro-ssh-client
 EnvironmentFile=/etc/opencode-workspace.env
