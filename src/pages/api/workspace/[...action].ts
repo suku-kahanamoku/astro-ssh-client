@@ -6,6 +6,8 @@ import {
   json,
   readJson,
 } from "../../../modules/WorkspaceModule/server/http";
+import { config } from "../../../modules/WorkspaceModule/server/config";
+import { openaiLogin } from "../../../modules/WorkspaceModule/server/openai";
 import { workspace } from "../../../modules/WorkspaceModule/server/workspace";
 import {
   streamTerminal,
@@ -55,6 +57,10 @@ export const ALL: APIRoute = async ({ request, params, url }) => {
     }
     if (request.method === "POST") {
       const body = await readJson(request);
+      if (config.managed && resource === "openai" && !operation) {
+        if (id === "start") return json(await openaiLogin.begin());
+        if (id === "status") return json(openaiLogin.status(body.id));
+      }
       if (resource === "sessions" && !id)
         return json(await workspace.create(body.projectId, body.prompt), 201);
       if (resource === "terminal" && id && operation)

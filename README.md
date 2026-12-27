@@ -96,6 +96,16 @@ Přihlášení platí také pro API, živé události a terminál. Počáteční
 ssh contabo 'cat /var/lib/astro-ssh-client/astro-ssh-client/workspace-access.txt'
 ```
 
+### Přihlášení OpenCode k ChatGPT
+
+Na stránce **AI relace** nebo v detailu chatu klikni na **Přihlásit přes ChatGPT**.
+Zobrazený kód zadej na stránce OpenAI, kterou otevře odkaz vedle kódu. Potvrď
+přihlášení a vrať se do konzole. Kód nikomu neposílej. Po úspěšném přihlášení
+zopakuj poslední neúspěšný prompt. OpenCode uloží vlastní přihlášení pod účtem
+služby na Contabu a obnovuje ho i po odpojení PC. Při zrušení oprávnění nebo
+odmítnutí obnovy účtem OpenAI je nutné autorizaci zopakovat. Přihlášení
+nemigruje historii relací mezi počítači.
+
 Brána používá samostatný HTTPS port kvůli oddělení od veřejných náhledů na téže
 doméně. HTTPS certifikát čte z adresáře Let's Encrypt pro `sorry-jako.eu`.
 Po aktualizaci čistého checkoutu přes Git a ověření aplikace spusť na Contabu:

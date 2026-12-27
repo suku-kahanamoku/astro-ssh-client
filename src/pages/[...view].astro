@@ -121,6 +121,42 @@ const descriptions = {
     }
 
     {
+      config.managed && (view === "ai" || view === "session") && (
+        <section id="openai" class="workspace-card">
+          <div class="workspace-form-actions">
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              id="openai-start"
+            >
+              Přihlásit přes ChatGPT
+            </button>
+            <span id="openai-status" role="status">
+              OpenCode na Contabu
+            </span>
+          </div>
+          <div id="openai-grant" hidden>
+            <p>
+              Zadej tento jednorázový kód jen na stránce OpenAI a potvrď
+              připojení Contaba. Tuto kartu nech otevřenou.
+            </p>
+            <div class="workspace-form-actions">
+              <code class="text-xl font-bold select-all" id="openai-code" />
+              <a
+                class="btn btn-primary btn-sm"
+                id="openai-link"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Otevřít přihlášení OpenAI ↗
+              </a>
+            </div>
+          </div>
+          <p id="openai-error" class="form-error" role="alert" hidden />
+        </section>
+      )
+    }
+    {
       view === "ai" && (
         <>
           <section class="workspace-card" id="new-session">

@@ -1,3 +1,4 @@
+import { mountOpenAI } from "./openai";
 import type { Project, SessionRow } from "../contracts";
 import { api, element, node, showError } from "./api";
 
@@ -169,6 +170,7 @@ function observe(update: () => Promise<void>) {
 }
 
 export async function startView() {
+  mountOpenAI();
   const { view, id } = element("workspace-view").dataset as {
     view: View;
     id?: string;

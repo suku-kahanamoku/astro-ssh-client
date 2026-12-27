@@ -93,7 +93,20 @@ function messageRow(message: ChatMessage) {
       ),
     );
   }
-  if (info.error) article.append(details("Chyba OpenCode", info.error));
+  if (info.error) {
+    if (
+      document.getElementById("openai-start") &&
+      /(?:token refresh failed|refresh token).*401/i.test(
+        text(record(record(info.error).data).message),
+      )
+    ) {
+      const login = node("a", "Obnovit přihlášení k ChatGPT", "link");
+      login.href = "#openai";
+      login.onclick = () => element("openai-start").focus();
+      article.append(node("p", "Přihlášení k OpenAI vypršelo."), login);
+    }
+    article.append(details("Chyba OpenCode", info.error));
+  }
   return article;
 }
 
