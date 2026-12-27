@@ -1,0 +1,282 @@
+.workspace-frame {
+  width: min(100% - 2rem, 76rem);
+  margin-inline: auto;
+}
+.workspace-header {
+  border-bottom: 1px solid var(--color-base-300);
+  background: var(--color-base-100);
+}
+.workspace-header-inner {
+  min-height: 4.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+  padding-block: 0.55rem;
+}
+.workspace-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  text-decoration: none;
+  color: inherit;
+}
+.workspace-mark {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.75rem;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.workspace-brand small {
+  display: block;
+  font-size: 0.76rem;
+  opacity: 0.76;
+}
+.workspace-nav,
+.workspace-status,
+.workspace-form-actions,
+.terminal-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.workspace-nav a {
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-field);
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+}
+.workspace-nav a[aria-current],
+.workspace-nav a:hover {
+  background: var(--color-base-200);
+}
+.workspace-main {
+  padding-block: clamp(1.4rem, 4vw, 3.5rem) 4rem;
+}
+.workspace-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.6rem;
+}
+.workspace-heading h1 {
+  font-size: clamp(2rem, 4.2vw, 3.3rem);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  margin: 0.24rem 0 0.6rem;
+}
+.workspace-eyebrow {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--color-primary);
+}
+.workspace-back {
+  display: inline-flex;
+  margin-bottom: 1rem;
+  font-weight: 650;
+}
+.workspace-card {
+  min-width: 0;
+  border: 1px solid var(--color-base-300);
+  background: var(--color-base-100);
+  border-radius: var(--radius-box);
+  padding: clamp(0.85rem, 2vw, 1.4rem);
+  margin-block: 1rem;
+}
+.workspace-card h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.workspace-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.metric strong {
+  font-size: 1.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+.panel-heading a {
+  color: var(--color-primary);
+  font-weight: 650;
+}
+.table-shell {
+  overflow-x: auto;
+}
+.workspace-table {
+  min-width: 36rem;
+  width: 100%;
+}
+.workspace-table tbody tr {
+  cursor: pointer;
+}
+.workspace-table tbody tr:hover {
+  background: var(--color-base-200);
+}
+.workspace-table a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+  overflow-wrap: anywhere;
+}
+.row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.workspace-form {
+  display: grid;
+  gap: 0.55rem;
+}
+.workspace-form label,
+.terminal-command label {
+  font-weight: 650;
+}
+.workspace-form :is(select, textarea) {
+  width: 100%;
+}
+.workspace-form .btn {
+  justify-self: start;
+}
+.workspace-form textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+.form-error {
+  color: var(--theme-error, var(--color-error-content));
+}
+.chat-log {
+  display: grid;
+  align-content: start;
+  gap: 0.7rem;
+  min-height: 15rem;
+  max-height: min(58vh, 46rem);
+  overflow: auto;
+  padding: 0.6rem;
+  margin-bottom: 1rem;
+  background: var(--color-base-200);
+  border-radius: 0.7rem;
+  scrollbar-gutter: stable;
+}
+.workspace-message {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  overflow-wrap: anywhere;
+}
+.workspace-message[data-role="user"] {
+  border-inline-start: 0.24rem solid var(--color-primary);
+}
+.workspace-message-label {
+  display: flex;
+  gap: 0.55rem;
+  align-items: baseline;
+  font-weight: 750;
+  margin-bottom: 0.3rem;
+  font-size: 0.87rem;
+}
+.workspace-message time {
+  font-weight: 400;
+}
+.workspace-message :is(pre, code) {
+  font-family: ui-monospace, monospace;
+}
+.workspace-message pre {
+  overflow: auto;
+  white-space: pre;
+  padding: 0.65rem;
+  background: var(--color-base-200);
+  border-radius: 0.4rem;
+}
+.workspace-message :is(p, pre, details, ul, ol, table) {
+  margin: 0.35rem 0;
+}
+.workspace-message ul,
+.workspace-message ol {
+  padding-inline-start: 1.4rem;
+}
+.workspace-message details summary {
+  cursor: pointer;
+}
+.workspace-message a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.workspace-action {
+  border: 1px solid var(--color-base-300);
+  margin-bottom: 0.6rem;
+  padding: 0.65rem;
+  border-radius: 0.55rem;
+}
+.workspace-action :is(button, input, select) {
+  margin: 0.2rem;
+}
+.workspace-action label {
+  display: block;
+}
+#terminal-screen {
+  margin: 0.8rem 0;
+  min-height: clamp(14rem, 54dvh, 40rem);
+  height: clamp(14rem, 54dvh, 40rem);
+  min-width: 0;
+  background: #152017;
+  padding: 0.55rem;
+  border-radius: 0.6rem;
+}
+#terminal-screen .xterm {
+  height: 100%;
+}
+.terminal-command {
+  display: grid;
+  gap: 0.45rem;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.terminal-command label {
+  grid-column: 1/-1;
+}
+.terminal-command input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 42rem) {
+  .workspace-nav {
+    order: 3;
+    width: 100%;
+  }
+  .workspace-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none !important;
+  }
+}

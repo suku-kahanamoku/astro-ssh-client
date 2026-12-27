@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+dist/
+android/
+src/features/terminal/terminal-html.generated.ts
+expo-env.d.ts
+*.apk
+*.aab

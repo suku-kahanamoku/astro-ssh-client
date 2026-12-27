@@ -1,0 +1,289 @@
+---
+import WorkspaceLayout from "../layouts/WorkspaceLayout.astro";
+const parts = (Astro.params.view ?? "").split("/").filter(Boolean);
+const [section, id] = parts;
+const view =
+  parts.length === 0
+    ? "dashboard"
+    : parts.length <= 2 && section === "ai"
+      ? id
+        ? "session"
+        : "ai"
+      : parts.length <= 2 && section === "projects"
+        ? id
+          ? "project"
+          : "projects"
+        : "missing";
+if (view === "missing") Astro.response.status = 404;
+const heading = {
+  dashboard: "Dashboard",
+  ai: "AI relace",
+  session: "Detail relace",
+  projects: "Projekty",
+  project: "Projektový terminál",
+  missing: "Stránka nenalezena",
+}[view];
+const eyebrow = {
+  dashboard: "Přehled workspace",
+  ai: "OpenCode",
+  session: "OpenCode",
+  projects: "Workspace na Contabu",
+  project: "Workspace na Contabu",
+  missing: "Workspace",
+}[view];
+const descriptions = {
+  dashboard: "Běžící práce a historie konverzací na Contabu.",
+  ai: "Otevři existující konverzaci nebo zadej nový úkol v konkrétním projektu.",
+  session: "Zprávy, průběh a nástroje této konverzace.",
+  projects: "Git projekty v adresáři /home/workspace na Contabu.",
+  project: "Interaktivní shell v adresáři projektu.",
+  missing: "Zkontroluj adresu nebo se vrať na dashboard.",
+};
+---
+
+<WorkspaceLayout title={heading} section={section ? "/" + section : "/"}>
+  <div id="workspace-view" data-view={view} data-id={id}>
+    {
+      (view === "session" || view === "project") && (
+        <a
+          class="workspace-back"
+          href={view === "session" ? "/ai" : "/projects"}
+        >
+          ← {view === "session" ? "Všechny AI relace" : "Všechny projekty"}
+        </a>
+      )
+    }
+    <div class="workspace-heading">
+      <div>
+        <p class="workspace-eyebrow">{eyebrow}</p><h1 id="workspace-title">
+          {heading}
+        </h1><p id="workspace-description">{descriptions[view]}</p>
+      </div>
+      {
+        view === "ai" && (
+          <a class="btn btn-primary" href="#new-session">
+            Nová relace
+          </a>
+        )
+      }
+    </div>
+    <p id="workspace-error" class="alert alert-error" role="alert" hidden></p>
+
+    {
+      view === "dashboard" && (
+        <>
+          <div class="workspace-metrics">
+            <section class="workspace-card metric">
+              <>
+                <span>Běžící relace</span>
+                <strong id="running-count">–</strong>
+              </>
+            </section>
+            <section class="workspace-card metric">
+              <>
+                <span>Dokončené / neaktivní</span>
+                <strong id="finished-count">–</strong>
+              </>
+            </section>
+            <section class="workspace-card metric">
+              <>
+                <span>Projekty</span>
+                <strong id="project-count">–</strong>
+              </>
+            </section>
+          </div>
+          <section class="workspace-card">
+            <>
+              <div class="panel-heading">
+                <>
+                  <h2>Běžící relace</h2>
+                  <a href="/ai">Všechny relace →</a>
+                </>
+              </div>
+              <div id="running-list" aria-busy="true">
+                <p>Načítám relace…</p>
+              </div>
+            </>
+          </section>
+          <section class="workspace-card">
+            <>
+              <div class="panel-heading">
+                <h2>Dokončené a neaktivní relace</h2>
+              </div>
+              <div id="finished-list" aria-busy="true">
+                <p>Načítám relace…</p>
+              </div>
+            </>
+          </section>
+        </>
+      )
+    }
+
+    {
+      view === "ai" && (
+        <>
+          <section class="workspace-card" id="new-session">
+            <div class="panel-heading">
+              <h2>Nová AI relace</h2>
+            </div>
+            <form id="new-session-form" class="workspace-form">
+              <label for="session-project">Projekt</label>
+              <select required id="session-project" class="select">
+                <option value="">Načítám projekty…</option>
+              </select>
+              <label for="first-prompt">První prompt</label>
+              <textarea
+                required
+                id="first-prompt"
+                class="textarea"
+                rows="3"
+                maxlength="100000"
+                placeholder="Co má OpenCode v projektu udělat?"
+              />
+              <button class="btn btn-primary" type="submit" disabled>
+                Spustit relaci
+              </button>
+              <p
+                id="new-session-error"
+                class="form-error"
+                role="alert"
+                hidden
+              />
+            </form>
+          </section>
+          <section class="workspace-card">
+            <>
+              <div class="panel-heading">
+                <h2>Všechny relace</h2>
+              </div>
+              <div id="session-list" aria-busy="true">
+                <p>Načítám relace…</p>
+              </div>
+            </>
+          </section>
+        </>
+      )
+    }
+
+    {
+      view === "projects" && (
+        <section class="workspace-card">
+          <>
+            <div class="panel-heading">
+              <h2>Projekty na Contabu</h2>
+            </div>
+            <div id="project-list" aria-busy="true">
+              <p>Načítám projekty…</p>
+            </div>
+          </>
+        </section>
+      )
+    }
+
+    {
+      view === "session" && (
+        <>
+          <section class="workspace-card chat-panel">
+            <div class="panel-heading">
+              <>
+                <h2>Konverzace</h2>
+                <span id="session-status" class="badge" role="status">
+                  Načítám…
+                </span>
+              </>
+            </div>
+            <div
+              class="chat-log"
+              id="chat-log"
+              aria-label="Historie konverzace"
+              tabindex="0"
+            >
+              <p>Načítám historii…</p>
+            </div>
+            <div id="session-actions" />
+            <form id="prompt-form" class="workspace-form">
+              <label for="prompt">Prompt</label>
+              <textarea
+                required
+                id="prompt"
+                class="textarea"
+                rows="3"
+                maxlength="100000"
+                placeholder="Napiš zprávu do této relace…"
+                disabled
+              />
+              <p id="prompt-error" class="form-error" role="alert" hidden />
+              <div class="workspace-form-actions">
+                <>
+                  <button class="btn btn-primary" type="submit" disabled>
+                    Odeslat
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline"
+                    id="abort-session"
+                    hidden
+                  >
+                    Zastavit práci
+                  </button>
+                </>
+              </div>
+            </form>
+          </section>
+        </>
+      )
+    }
+
+    {
+      view === "project" && (
+        <section class="workspace-card terminal-panel">
+          <div class="panel-heading">
+            <>
+              <h2>Terminál</h2>
+              <span id="terminal-status" class="badge" role="status">
+                Odpojený
+              </span>
+            </>
+          </div>
+          <div class="terminal-controls">
+            <>
+              <button id="terminal-start" class="btn btn-primary" disabled>
+                Připojit terminál
+              </button>
+              <button id="terminal-interrupt" class="btn btn-outline" disabled>
+                Ctrl+C
+              </button>
+              <button id="terminal-close" class="btn btn-outline" disabled>
+                Ukončit shell
+              </button>
+            </>
+          </div>
+          <div
+            id="terminal-screen"
+            aria-label="Interaktivní terminál Contabo"
+            hidden
+          />
+          <form id="terminal-command-form" class="terminal-command" hidden>
+            <>
+              <label for="terminal-command">Příkaz</label>
+              <input
+                id="terminal-command"
+                class="input"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="git status"
+              />
+              <button type="submit" class="btn btn-outline">
+                Spustit
+              </button>
+            </>
+          </form>
+        </section>
+      )
+    }
+  </div>
+</WorkspaceLayout>
+<script>
+  import { startView } from "../modules/WorkspaceModule/client/views";
+  void startView();
+</script>

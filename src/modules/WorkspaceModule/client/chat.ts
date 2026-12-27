@@ -1,0 +1,364 @@
+import MarkdownIt from "markdown-it";
+import type { ChatMessage, Session } from "../contracts";
+import { api, element, node, showError } from "./api";
+
+const md = new MarkdownIt({ html: false, linkify: true });
+md.renderer.rules.image = (tokens, i) =>
+  md.utils.escapeHtml(tokens[i]?.content ?? "Obrázek");
+const time = new Intl.DateTimeFormat("cs-CZ", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const record = (input: unknown): Record<string, unknown> =>
+  input && typeof input === "object" && !Array.isArray(input)
+    ? (input as Record<string, unknown>)
+    : {};
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+function linkifyMarkdown(markdown: string) {
+  const section = node("div");
+  section.innerHTML = md.render(markdown);
+  for (const a of section.querySelectorAll("a")) {
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+  }
+  return section;
+}
+function details(label: string, value: unknown) {
+  const out = node("details");
+  out.append(
+    node("summary", label),
+    node(
+      "pre",
+      typeof value === "string" ? value : JSON.stringify(value, null, 2),
+    ),
+  );
+  return out;
+}
+function messageRow(message: ChatMessage) {
+  const info = message.info,
+    article = node("article", undefined, "workspace-message");
+  article.dataset.role = info.role;
+  article.dataset.messageId = info.id;
+  const label = node("div", undefined, "workspace-message-label");
+  label.append(
+    node(
+      "span",
+      info.role === "user"
+        ? "Ty"
+        : info.modelID
+          ? `OpenCode · ${info.modelID}`
+          : "OpenCode",
+    ),
+  );
+  if (info.time?.created)
+    label.append(node("time", time.format(info.time.created)));
+  article.append(label);
+  for (const part of message.parts) {
+    const content = text(part.text);
+    if (part.type === "text") {
+      if (content) article.append(linkifyMarkdown(content));
+      continue;
+    }
+    if (part.type === "reasoning") {
+      article.append(details("Uvažování", content));
+      continue;
+    }
+    if (part.type === "tool") {
+      const s = record(part.state);
+      article.append(
+        details(
+          [text(part.tool) || "Nástroj", text(s.status), text(s.title)]
+            .filter(Boolean)
+            .join(" · "),
+          s,
+        ),
+      );
+      continue;
+    }
+    if (part.type === "step-start" || part.type === "step-finish") {
+      article.append(
+        details(
+          part.type === "step-start" ? "Začátek kroku" : "Dokončený krok",
+          part,
+        ),
+      );
+      continue;
+    }
+    article.append(
+      details(
+        text(part.type) === "file"
+          ? `Příloha · ${text(part.filename) || text(part.mime)}`
+          : text(part.type) || "Detail",
+        part,
+      ),
+    );
+  }
+  if (info.error) article.append(details("Chyba OpenCode", info.error));
+  return article;
+}
+
+interface Detail {
+  session: Session;
+  messages: ChatMessage[];
+  status: { type: string; message?: string };
+  permissions: Record<string, unknown>[];
+  questions: Record<string, unknown>[];
+  todos: unknown;
+}
+type Watch = (update: () => Promise<void>) => () => Promise<void>;
+export function mountChat(id: string, project: string, observe: Watch) {
+  const query = "?project=" + encodeURIComponent(project),
+    base = "sessions/" + encodeURIComponent(id);
+  const action = (route: string, payload: unknown) =>
+    api(base + "/" + route + query, payload);
+  const log = element("chat-log"),
+    prompt = element<HTMLTextAreaElement>("prompt");
+  const abort = element<HTMLButtonElement>("abort-session");
+  const form = element<HTMLFormElement>("prompt-form");
+  const submit = form.querySelector("button[type=submit]") as HTMLButtonElement;
+  let rendered = "",
+    loaded = false,
+    active = false,
+    sending = false;
+  const submitted = new URLSearchParams(location.search).get("submitted");
+  let queuedUntil = submitted === "yes" ? Date.now() + 5000 : 0;
+  if (submitted) {
+    const clean = new URL(location.href);
+    clean.searchParams.delete("submitted");
+    history.replaceState(null, "", clean.href);
+    if (submitted === "unconfirmed")
+      showError(
+        "prompt-error",
+        new Error(
+          "Doručení prvního promptu se nepotvrdilo. Relace zůstala zachovaná; před opakováním zkontroluj její historii.",
+        ),
+      );
+  }
+  function sync() {
+    prompt.disabled = !loaded;
+    submit.disabled = !loaded || active || sending;
+    abort.hidden = !active;
+  }
+  function operations(data: Detail) {
+    const area = element("session-actions");
+    const nodes: HTMLElement[] = [];
+    function button(
+      label: string,
+      run: () => Promise<unknown>,
+      classes = "btn btn-sm btn-outline",
+    ) {
+      const b = node("button", label, classes);
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        showError("prompt-error");
+        try {
+          await run();
+          await refresh();
+        } catch (e) {
+          showError("prompt-error", e);
+        } finally {
+          b.disabled = false;
+        }
+      });
+      return b;
+    }
+    for (const permission of data.permissions) {
+      const box = node("section", undefined, "workspace-action");
+      box.append(
+        node("strong", `Schválení požadavku · ${text(permission.permission)}`),
+      );
+      if (permission.patterns)
+        box.append(details("Rozsah požadavku", permission.patterns));
+      for (const [reply, label] of [
+        ["once", "Povolit jednou"],
+        ["always", "Povolit vždy v relaci"],
+        ["reject", "Zamítnout"],
+      ])
+        box.append(
+          button(label, () =>
+            action("permission", { requestId: permission.id, reply }),
+          ),
+        );
+      nodes.push(box);
+    }
+    for (const question of data.questions) {
+      const box = node("section", undefined, "workspace-action");
+      box.append(node("strong", "OpenCode čeká na odpověď"));
+      const fields: Array<() => string[]> = [];
+      const questions = Array.isArray(question.questions)
+        ? question.questions.map(record)
+        : [];
+      for (const [index, q] of questions.entries()) {
+        const field = node("fieldset");
+        field.append(node("legend", text(q.question) || text(q.header)));
+        const inputs: HTMLInputElement[] = [];
+        for (const opt of Array.isArray(q.options)
+          ? q.options.map(record)
+          : []) {
+          const label = node("label");
+          const input = node("input");
+          input.type = q.multiple === true ? "checkbox" : "radio";
+          input.name = `answer-${String(question.id)}-${index}`;
+          input.value = text(opt.label);
+          label.append(
+            input,
+            document.createTextNode(
+              text(opt.label) +
+                (opt.description ? " — " + text(opt.description) : ""),
+            ),
+          );
+          field.append(label);
+          inputs.push(input);
+        }
+        let other: HTMLInputElement | undefined;
+        if (q.custom !== false) {
+          const label = node("label", "Vlastní odpověď");
+          other = node("input", undefined, "input input-sm");
+          other.maxLength = 4000;
+          label.append(other);
+          field.append(label);
+        }
+        fields.push(() => {
+          const custom = other?.value.trim();
+          const selected = inputs.filter((x) => x.checked).map((x) => x.value);
+          return custom
+            ? q.multiple === true
+              ? [...selected, custom]
+              : [custom]
+            : selected;
+        });
+        box.append(field);
+      }
+      box.append(
+        button("Odeslat odpovědi", () =>
+          action("question", {
+            requestId: question.id,
+            answers: fields.map((f) => f()),
+          }),
+        ),
+        button("Odmítnout", () =>
+          action("question", { requestId: question.id, reject: true }),
+        ),
+      );
+      nodes.push(box);
+    }
+    if (Array.isArray(data.todos) && data.todos.length) {
+      const list = node("section", undefined, "workspace-action");
+      list.append(details("Plán a úkoly", data.todos));
+      nodes.push(list);
+    }
+    area.replaceChildren(...nodes);
+  }
+  let actionSnapshot = "";
+  const refresh = observe(async () => {
+    const data = await api<Detail>(base + query);
+    loaded = true;
+    const working = data.status.type === "busy" || data.status.type === "retry";
+    if (
+      working ||
+      (submitted === "yes" &&
+        data.messages.some((m) => m.info.role === "assistant"))
+    )
+      queuedUntil = 0;
+    active = working || Date.now() < queuedUntil;
+    sync();
+    element("workspace-title").textContent =
+      data.session.title || "Relace bez názvu";
+    element("workspace-description").textContent = data.session.directory;
+    const badge = element("session-status");
+    badge.className = `badge ${active ? "badge-info" : "badge-outline"}`;
+    const state =
+      data.status.type === "retry"
+        ? "Opakuje se"
+        : active
+          ? working
+            ? "Běží"
+            : "Čeká na spuštění"
+          : "Neaktivní";
+    if (badge.textContent !== state) {
+      badge.replaceChildren();
+      if (active) {
+        const spinner = node(
+          "span",
+          undefined,
+          "loading loading-spinner loading-xs",
+        );
+        spinner.setAttribute("aria-hidden", "true");
+        badge.append(spinner);
+      }
+      badge.append(document.createTextNode(state));
+    }
+    const serial = JSON.stringify(data.messages);
+    if (serial !== rendered) {
+      const open = new Set(
+        [...log.querySelectorAll("details[open]")].map((d) => {
+          const parent = d.closest("[data-message-id]");
+          return (
+            parent?.getAttribute("data-message-id") +
+            "|" +
+            d.firstElementChild?.textContent
+          );
+        }),
+      );
+      const atBottom =
+        log.scrollHeight - log.scrollTop - log.clientHeight < 100;
+      log.replaceChildren(
+        ...(data.messages.length
+          ? data.messages.map(messageRow)
+          : [node("p", "Relace zatím neobsahuje zprávy.")]),
+      );
+      for (const d of log.querySelectorAll<HTMLDetailsElement>("details"))
+        if (
+          open.has(
+            d.closest("[data-message-id]")?.getAttribute("data-message-id") +
+              "|" +
+              d.firstElementChild?.textContent,
+          )
+        )
+          d.open = true;
+      if (atBottom || !rendered) log.scrollTop = log.scrollHeight;
+      rendered = serial;
+    }
+    const actions = JSON.stringify([
+      data.permissions,
+      data.questions,
+      data.todos,
+    ]);
+    if (actions !== actionSnapshot) {
+      operations(data);
+      actionSnapshot = actions;
+    }
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    sending = true;
+    sync();
+    showError("prompt-error");
+    try {
+      await action("prompt", { prompt: prompt.value });
+      prompt.value = "";
+      active = true;
+      queuedUntil = Date.now() + 5000;
+      await refresh();
+    } catch (err) {
+      showError("prompt-error", err);
+    } finally {
+      sending = false;
+      sync();
+    }
+  });
+  abort.addEventListener("click", async () => {
+    abort.disabled = true;
+    showError("prompt-error");
+    try {
+      await action("abort", {});
+      queuedUntil = 0;
+      await refresh();
+    } catch (e) {
+      showError("prompt-error", e);
+    } finally {
+      abort.disabled = false;
+    }
+  });
+}

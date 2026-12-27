@@ -1,0 +1,35 @@
+[Unit]
+Description=Astro SSH Client for Contabo Workspace
+After=network.target opencode-workspace.service
+Wants=opencode-workspace.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/astro-ssh-client
+Environment=HOST=127.0.0.21 PORT=4321 NODE_ENV=production WORKSPACE_ON_SERVER=1
+Environment=XDG_STATE_HOME=/var/lib/astro-ssh-client
+EnvironmentFile=/etc/opencode-workspace.env
+StateDirectory=astro-ssh-client
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/node dist/server/entry.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
