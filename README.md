@@ -96,6 +96,30 @@ Přihlášení platí také pro API, živé události a terminál. Počáteční
 ssh contabo 'cat /var/lib/astro-ssh-client/astro-ssh-client/workspace-access.txt'
 ```
 
+### Přihlášení do konzole
+
+Formulář na `/login` používá údaje z `workspace-access.txt`. Webová relace platí
+12 hodin, zaniká při odhlášení nebo restartu klienta. Mobilní aplikace může dál
+posílat Basic hlavičku přímo na API.
+
+V [Google Cloud](https://console.cloud.google.com/auth/clients) přidej do **Authorized
+JavaScript origins** webového klienta `https://sorry-jako.eu:10443` (lokálně
+`http://localhost:4321`). Přihlas se heslem, klikni na **Propojit Google**, vlož
+veřejné Client ID a vyber účet. Předvyplnění umožňuje `GOOGLE_CLIENT_ID` v .env.
+Soubor `google.json` vedle `workspace-access.txt` váže konzoli na jediný účet
+pomocí Google `sub`. Další přihlášení přes Google otevře AI relace a při chybějícím
+nebo prošlém přihlášení OpenCode nabídne kód k autorizaci ChatGPT.
+
+Veřejné podpisové klíče pro izolovanou službu stahuje systemd. Z adresáře
+`deploy/contabo` nainstaluj jednotky a spusť časovač.
+
+```sh
+sudo install -m 0644 astro-ssh-google.service astro-ssh-google.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now astro-ssh-google.timer
+sudo systemctl start astro-ssh-google.service
+```
+
 ### Přihlášení OpenCode k ChatGPT
 
 Na stránce **AI relace** nebo v detailu chatu klikni na **Přihlásit přes ChatGPT**.

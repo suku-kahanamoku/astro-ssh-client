@@ -1,0 +1,18 @@
+[Unit]
+Description=Refresh Google public signing keys for Astro SSH Client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+RuntimeDirectory=astro-ssh-google
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+UMask=0022
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+ExecStart=/usr/bin/curl --fail --silent --show-error --proto =https --connect-timeout 8 --max-time 25 --max-filesize 65536 -o /run/astro-ssh-google/keys.tmp https://www.googleapis.com/oauth2/v3/certs
+ExecStart=/usr/bin/mv -f /run/astro-ssh-google/keys.tmp /run/astro-ssh-google/jwks.json

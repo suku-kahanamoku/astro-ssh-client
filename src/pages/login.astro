@@ -1,0 +1,129 @@
+---
+import "../styles/global.css";
+import "../modules/WorkspaceModule/workspace.css";
+import ThemeInit from "../modules/UIModule/components/ThemeInit.astro";
+import { readCredentials } from "../modules/WorkspaceModule/server/access";
+import {
+  configuredClient,
+  linkedAccount,
+} from "../modules/WorkspaceModule/server/google";
+import {
+  session,
+  issueChallenge,
+} from "../modules/WorkspaceModule/server/sessions";
+readCredentials();
+const current = session(Astro.cookies, Astro.request);
+const account = linkedAccount();
+const link =
+  Astro.url.searchParams.has("link") &&
+  current?.method === "password" &&
+  !account;
+if (current && !link) return Astro.redirect("/ai", 303);
+const clientId = account?.clientId ?? configuredClient();
+const nonce =
+  link || account ? issueChallenge(Astro.cookies, Astro.request) : undefined;
+---
+
+<!doctype html>
+<html lang="cs" data-theme="scaffold">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Přihlášení · Astro SSH Client</title>
+    <ThemeInit />
+  </head>
+  <body>
+    <main class="grid min-h-dvh place-items-center p-4">
+      <section class="workspace-card w-full max-w-sm">
+        <p class="workspace-eyebrow">Astro SSH Client</p>
+        <h1 class="text-2xl font-bold mt-2 mb-5">
+          {link ? "Propojit účet Google" : "Přihlášení do konzole"}
+        </h1>
+        {
+          link && (
+            <>
+              <p class="mb-4 text-sm">
+                Vyber svůj účet Google. Získá přístup ke všem projektům i
+                terminálu.
+              </p>
+              {!clientId && (
+                <form id="setup" method="post" class="grid gap-3">
+                  <label for="client">Google OAuth Client ID</label>
+                  <input
+                    id="client"
+                    class="input w-full"
+                    value={clientId}
+                    placeholder="…apps.googleusercontent.com"
+                    required
+                    autocomplete="off"
+                  />
+                  <button type="submit" class="btn btn-primary">
+                    Uložit a pokračovat
+                  </button>
+                </form>
+              )}
+            </>
+          )
+        }
+        {
+          nonce && (
+            <div
+              id="google"
+              data-client={clientId}
+              data-link={link ? "yes" : "no"}
+              data-nonce={nonce}
+              class="mt-4"
+            />
+          )
+        }
+        <p id="error" class="form-error my-3" role="alert" hidden></p>
+        {
+          link ? (
+            <a href="/ai" class="btn btn-ghost mt-3">
+              Zpět do konzole
+            </a>
+          ) : (
+            <>
+              {account && <div class="divider">nebo heslem</div>}
+              <form id="password-login" method="post" class="grid gap-4">
+                <label class="grid gap-1.5">
+                  Uživatelské jméno
+                  <input
+                    class="input w-full"
+                    name="username"
+                    required
+                    autocomplete="username"
+                    maxlength="64"
+                  />
+                </label>
+                <label class="grid gap-1.5">
+                  Heslo
+                  <input
+                    class="input w-full"
+                    type="password"
+                    name="password"
+                    required
+                    autocomplete="current-password"
+                    maxlength="128"
+                  />
+                </label>
+                <button class="btn btn-primary" type="submit">
+                  Přihlásit se
+                </button>
+              </form>
+              {!account && (
+                <p class="mt-4 text-sm">
+                  Po přihlášení heslem můžeš propojit účet Google.
+                </p>
+              )}
+            </>
+          )
+        }
+      </section>
+    </main>
+    <script>
+      import "../modules/WorkspaceModule/client/login";
+    </script>
+  </body>
+</html>

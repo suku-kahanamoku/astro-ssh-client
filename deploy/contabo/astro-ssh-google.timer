@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh Google signing keys for the workspace
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=30min
+
+[Install]
+WantedBy=timers.target

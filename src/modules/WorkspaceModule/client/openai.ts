@@ -57,6 +57,11 @@ export function mountOpenAI() {
       showError("openai-error", e);
     }
   });
+  if (sessionStorage.getItem("connect-chatgpt") === "yes") {
+    sessionStorage.removeItem("connect-chatgpt");
+    start.click();
+    panel.scrollIntoView();
+  }
   window.addEventListener(
     "pagehide",
     () => {

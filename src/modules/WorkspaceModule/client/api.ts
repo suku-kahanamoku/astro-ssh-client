@@ -7,6 +7,10 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (response.headers.get("X-Workspace-Login") === "required")
+    location.replace(
+      "/login?next=" + encodeURIComponent(location.pathname + location.search),
+    );
   const value = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(value?.error || "Požadavek se nepodařilo dokončit.");

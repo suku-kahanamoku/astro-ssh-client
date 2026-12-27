@@ -1,8 +1,9 @@
 import { defineMiddleware } from "astro:middleware";
 import { checkAccess } from "./modules/WorkspaceModule/server/access";
+import { session } from "./modules/WorkspaceModule/server/sessions";
 
 export const onRequest = defineMiddleware(
-  async ({ request, url, clientAddress }, next) => {
+  async ({ request, url, clientAddress, cookies, redirect }, next) => {
     const local =
       ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) &&
       ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(clientAddress);
@@ -10,23 +11,32 @@ export const onRequest = defineMiddleware(
       return new Response("Workspace běží pouze na místním počítači.", {
         status: 403,
       });
-    if (!checkAccess(request.headers.get("authorization"))) {
-      return new Response(
-        "Pro přístup k projektům a terminálu se přihlas účtem Astro SSH Client.",
-        {
-          status: 401,
-          headers: {
-            "WWW-Authenticate": 'Basic realm="Astro SSH Client"',
-            "Content-Type": "text/plain; charset=utf-8",
-            "Cache-Control": "no-store",
-          },
-        },
-      );
-    }
-    const response = await next();
+
+    const path = url.pathname;
+    const api = path.startsWith("/api/");
+    const native =
+      path.startsWith("/api/workspace/") &&
+      !request.headers.has("sec-fetch-site") &&
+      checkAccess(request.headers.get("authorization"));
+    const allowed =
+      path === "/login" ||
+      path === "/api/login" ||
+      native ||
+      session(cookies, request);
+    const response = allowed
+      ? await next()
+      : api || request.method !== "GET"
+        ? Response.json(
+            { error: "Přihlas se do konzole." },
+            { status: 401, headers: { "X-Workspace-Login": "required" } },
+          )
+        : redirect("/login?next=" + encodeURIComponent(path + url.search), 303);
     response.headers.set("Cache-Control", "no-store");
     response.headers.set("X-Frame-Options", "DENY");
-    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set(
+      "Referrer-Policy",
+      path === "/login" ? "strict-origin-when-cross-origin" : "no-referrer",
+    );
     return response;
   },
 );

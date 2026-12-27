@@ -3,15 +3,19 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-let credentials: Buffer | undefined;
-function readCredentials() {
-  if (credentials) return credentials;
+export function stateDirectory() {
   const directory = join(
     process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"),
     "astro-ssh-client",
   );
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const path = join(directory, "workspace-access.txt");
+  return directory;
+}
+
+let credentials: Buffer | undefined;
+export function readCredentials() {
+  if (credentials) return credentials;
+  const path = join(stateDirectory(), "workspace-access.txt");
   try {
     writeFileSync(
       path,
@@ -35,9 +39,21 @@ function readCredentials() {
   return credentials;
 }
 export function checkAccess(header: string | null) {
-  const expected = readCredentials();
   if (!header?.startsWith("Basic ") || header.length > 272) return false;
-  const supplied = Buffer.from(header.slice(6), "base64");
+  return matches(Buffer.from(header.slice(6), "base64"));
+}
+export function checkPassword(username: unknown, password: unknown) {
+  if (
+    typeof username !== "string" ||
+    typeof password !== "string" ||
+    !/^[A-Za-z0-9_.-]{1,64}$/.test(username) ||
+    Buffer.byteLength(password) > 128
+  )
+    return false;
+  return matches(Buffer.from(username + ":" + password));
+}
+function matches(supplied: Buffer) {
+  const expected = readCredentials();
   return (
     supplied.length === expected.length && timingSafeEqual(expected, supplied)
   );

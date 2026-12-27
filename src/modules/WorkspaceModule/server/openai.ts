@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { WorkspaceError } from "../contracts";
 import { config } from "./config";
@@ -112,3 +115,20 @@ export const openaiLogin = createOpenAILogin((path, method, signal) =>
     signal,
   ),
 );
+
+// The managed OpenCode service uses the same service account and XDG data directory.
+export function needsChatGPT() {
+  if (!config.managed) return false;
+  try {
+    const data =
+      process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
+    const { openai } = JSON.parse(
+      readFileSync(join(data, "opencode", "auth.json"), "utf8"),
+    );
+    return (
+      !openai || (openai.type === "oauth" && !(openai.expires > Date.now()))
+    );
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}

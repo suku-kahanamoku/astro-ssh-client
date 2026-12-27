@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { generateKeyPair, SignJWT, createLocalJWKSet, exportJWK } from "jose";
+import type { AstroCookies } from "astro";
+import {
+  issueChallenge,
+  consumeChallenge,
+  login,
+  session,
+  logout,
+} from "../src/modules/WorkspaceModule/server/sessions";
+import {
+  verifyGoogle,
+  googleLogin,
+} from "../src/modules/WorkspaceModule/server/google";
+import {
+  checkPassword,
+  checkAccess,
+  readCredentials,
+} from "../src/modules/WorkspaceModule/server/access";
+
+function jar() {
+  const values = new Map<string, string>();
+  return {
+    get: (name: string) =>
+      values.has(name) ? { value: values.get(name) } : undefined,
+    set: (name: string, value: string) => values.set(name, value),
+    delete: (name: string) => values.delete(name),
+  } as unknown as AstroCookies;
+}
+const request = new Request("http://localhost:4321/login", {
+  headers: { "user-agent": "test" },
+});
+test("Browser login rotates sessions, binds the browser and invalidates cookies on logout", () => {
+  const cookies = jar();
+  login(cookies, request, "password");
+  const first = structuredClone(session(cookies, request));
+  assert.equal(first?.method, "password");
+  assert.equal(session(cookies, new Request(request.url)), undefined);
+  const snapshot = () => {
+    const values = new Map<string, string>();
+    const get = cookies.get;
+    cookies.get = (name: string) => {
+      const entry = get(name);
+      if (entry) values.set(name, entry.value);
+      return entry;
+    };
+    assert.ok(session(cookies, request));
+    cookies.get = get;
+    return {
+      get: (name: string) => ({ value: values.get(name) }),
+    } as unknown as AstroCookies;
+  };
+  const old = snapshot();
+  login(cookies, request, "google");
+  assert.equal(session(old, request), undefined);
+  const current = snapshot();
+  logout(cookies);
+  assert.equal(session(current, request), undefined);
+  assert.equal(session(cookies, request), undefined);
+});
+test("A Google challenge is single-use and bound to the browser", () => {
+  const cookies = jar();
+  const nonce = issueChallenge(cookies, request);
+  assert.equal(consumeChallenge(jar(), request), undefined);
+  assert.equal(consumeChallenge(cookies, request), nonce);
+  assert.equal(consumeChallenge(cookies, request), undefined);
+  issueChallenge(cookies, request);
+  assert.equal(consumeChallenge(cookies, new Request(request.url)), undefined);
+});
+test("Authentication uses existing credentials and never registers a public Google visitor", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "workspace-login-"));
+  const before = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = dir;
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+    if (before === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = before;
+  });
+  const encoded = readCredentials();
+  const [username, password] = encoded.toString().split(":");
+  assert.ok(checkPassword(username, password));
+  assert.ok(checkAccess("Basic " + encoded.toString("base64")));
+  assert.equal(checkPassword(username + ":", ""), false);
+  assert.equal(checkPassword(username, password + "x"), false);
+  await assert.rejects(googleLogin("untrusted", "nonce"), { status: 403 });
+});
+test("Google verifies the issuer, audience, freshness, subject and nonce before linking", async () => {
+  const { privateKey, publicKey } = await generateKeyPair("RS256");
+  const keys = createLocalJWKSet({
+    keys: [{ ...(await exportJWK(publicKey)), kid: "fixture" }],
+  });
+  const issue = (claims: Record<string, unknown>) =>
+    new SignJWT({
+      iss: "https://accounts.google.com",
+      aud: "test-client",
+      sub: "owner",
+      nonce: "challenge",
+      email_verified: true,
+      ...claims,
+    })
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+      .sign(privateKey);
+  const verify = async (claims: Record<string, unknown>) =>
+    verifyGoogle(await issue(claims), "test-client", "challenge", keys);
+  assert.equal(await verify({}), "owner");
+  for (const bad of [
+    { iss: "https://example.net" },
+    { aud: "other-client" },
+    { azp: "wrong" },
+    { nonce: "other" },
+    { email_verified: false },
+    { sub: "" },
+  ])
+    await assert.rejects(verify(bad));
+});
