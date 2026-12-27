@@ -1,6 +1,5 @@
 ---
 import { config } from "../modules/WorkspaceModule/server/config";
-import { needsChatGPT } from "../modules/WorkspaceModule/server/openai";
 import WorkspaceLayout from "../layouts/WorkspaceLayout.astro";
 const parts = (Astro.params.view ?? "").split("/").filter(Boolean);
 const [section, id] = parts;
@@ -135,11 +134,7 @@ const descriptions = {
 
     {
       (view === "ai" || view === "session" || view === "dashboard") && (
-        <section
-          id="openai"
-          class="workspace-card"
-          data-connect={(await needsChatGPT()) ? "yes" : "no"}
-        >
+        <section id="openai" class="workspace-card">
           <div class="workspace-form-actions">
             <button
               type="button"

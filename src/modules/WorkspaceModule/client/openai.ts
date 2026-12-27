@@ -78,30 +78,35 @@ export function mountOpenAI() {
     start.click();
     panel!.scrollIntoView({ block: "center" });
   }
+  // The account may have been linked in another tab while the user was on OpenAI.
+  // A bookmark or a restored page must never start a replacement login.
+  async function restore() {
+    try {
+      const s = await api<{ state: string; plan?: string }>(
+        "openai/status",
+        {},
+      );
+      if (start.disabled) return;
+      if (s.state === "connected") {
+        message.textContent =
+          "Codex · ChatGPT připojeno" + (s.plan ? " · " + s.plan : "");
+        start.textContent = "Znovu přihlásit Codex";
+        if (location.hash === "#openai")
+          history.replaceState(null, "", location.pathname + location.search);
+      } else if (s.state === "waiting" || s.state === "signedOut") connect();
+      else message.textContent = "Přihlášení nebylo potvrzeno. Spusť ho znovu.";
+    } catch (error) {
+      showError("openai-error", error);
+    }
+  }
   window.addEventListener("hashchange", () => {
-    if (location.hash === "#openai") connect();
+    if (location.hash === "#openai") void restore();
   });
-  const requested =
-    sessionStorage.getItem("connect-chatgpt") === "yes" ||
-    location.hash === "#openai";
-  sessionStorage.removeItem("connect-chatgpt");
-  if (requested || panel.dataset.connect === "yes") connect();
-  else
-    void api<{ state: string; plan?: string }>("openai/status", {})
-      .then((s) => {
-        if (start.disabled) return;
-        if (s.state === "connected") {
-          message.textContent =
-            "Codex · ChatGPT připojeno" + (s.plan ? " · " + s.plan : "");
-          start.textContent = "Znovu přihlásit Codex";
-        } else if (s.state === "waiting") connect();
-        else message.textContent = "Codex čeká na přihlášení k ChatGPT.";
-      })
-      .catch((e) => showError("openai-error", e));
+  void restore();
   window.addEventListener("pageshow", (e) => {
-    if (e.persisted && active) {
+    if (e.persisted) {
       finish("");
-      connect();
+      void restore();
     }
   });
   window.addEventListener("pagehide", () => {

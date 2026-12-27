@@ -19,7 +19,6 @@ async function authenticate(body: Record<string, string>) {
       throw new Error(result.error || "Přihlášení se nezdařilo.");
     const next = new URLSearchParams(location.search).get("next") ?? "";
     if (result.connect) {
-      sessionStorage.setItem("connect-chatgpt", "yes");
       location.replace("/ai#openai");
       return;
     }
