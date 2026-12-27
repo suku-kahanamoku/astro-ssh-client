@@ -2,6 +2,7 @@ import { defineMiddleware } from "astro:middleware";
 import { config } from "./modules/WorkspaceModule/server/config";
 import { checkAccess } from "./modules/WorkspaceModule/server/access";
 import { session } from "./modules/WorkspaceModule/server/sessions";
+import { startPromptQueue } from "./modules/WorkspaceModule/server/workspace";
 
 export const onRequest = defineMiddleware(
   async ({ request, url, clientAddress, cookies, redirect }, next) => {
@@ -13,6 +14,7 @@ export const onRequest = defineMiddleware(
         status: 403,
       });
 
+    startPromptQueue();
     const path = url.pathname;
     const api = path.startsWith("/api/");
     const native =

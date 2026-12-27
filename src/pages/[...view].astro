@@ -1,5 +1,6 @@
 ---
 import { config } from "../modules/WorkspaceModule/server/config";
+import PromptOptions from "../modules/WorkspaceModule/PromptOptions.astro";
 import WorkspaceLayout from "../layouts/WorkspaceLayout.astro";
 const parts = (Astro.params.view ?? "").split("/").filter(Boolean);
 const [section, id] = parts;
@@ -209,6 +210,7 @@ const descriptions = {
                 maxlength="100000"
                 placeholder="Co má Codex v projektu udělat?"
               />
+              <PromptOptions />
               <button class="btn btn-primary" type="submit" disabled>
                 Spustit relaci
               </button>
@@ -223,7 +225,10 @@ const descriptions = {
           <section class="workspace-card">
             <>
               <div class="panel-heading">
-                <h2>Všechny relace</h2>
+                <h2 id="session-list-heading">Všechny relace</h2>
+                <a id="clear-session-project" href="/ai" hidden>
+                  Všechny projekty
+                </a>
               </div>
               <div id="session-list" aria-busy="true">
                 <p>Načítám relace…</p>
@@ -241,6 +246,12 @@ const descriptions = {
             <div class="panel-heading">
               <h2>Git projekty</h2>
             </div>
+            <p
+              id="project-changes-error"
+              class="form-error"
+              role="status"
+              hidden
+            />
             <div id="project-list" aria-busy="true">
               <p>Načítám projekty…</p>
             </div>
@@ -281,11 +292,35 @@ const descriptions = {
                 placeholder="Napiš zprávu do této relace…"
                 disabled
               />
+              <PromptOptions />
               <p id="prompt-error" class="form-error" role="alert" hidden />
               <div class="workspace-form-actions">
                 <>
-                  <button class="btn btn-primary" type="submit" disabled>
+                  <button
+                    id="send-prompt"
+                    class="btn btn-primary"
+                    type="submit"
+                    disabled
+                  >
                     Odeslat
+                  </button>
+                  <button
+                    id="queue-prompt"
+                    class="btn btn-primary"
+                    type="button"
+                    title="Odeslat po dokončení běžícího požadavku"
+                    hidden
+                  >
+                    Fronta
+                  </button>
+                  <button
+                    id="steer-prompt"
+                    class="btn btn-outline"
+                    type="button"
+                    title="Předat během běžícího požadavku s jeho modelem a náročností"
+                    hidden
+                  >
+                    Steer (ihned)
                   </button>
                   <button
                     type="button"

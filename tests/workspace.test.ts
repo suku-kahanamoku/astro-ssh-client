@@ -1,4 +1,5 @@
 import test from "node:test";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,47 @@ import {
   chatMessages,
 } from "../src/modules/WorkspaceModule/server/workspace";
 import { checkLocalRequest } from "../src/modules/WorkspaceModule/server/http";
+import { changedFileCount } from "../src/modules/WorkspaceModule/server/connection";
+
+test("Project changes count staged, unstaged, untracked and renamed files once without changing the index", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "workspace-changes-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        directory,
+        "-c",
+        "user.name=Workspace test",
+        "-c",
+        "user.email=workspace@example.test",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      { stdio: "ignore" },
+    );
+  git("init");
+  assert.equal(await changedFileCount(directory), 0);
+  writeFileSync(join(directory, "old.txt"), "rename this file");
+  git("add", "old.txt");
+  git("commit", "-m", "Fixture");
+  git("mv", "old.txt", "renamed.txt");
+  const staged = join(directory, "staged.txt");
+  writeFileSync(staged, "first");
+  git("add", "staged.txt");
+  writeFileSync(staged, "staged and changed");
+  writeFileSync(join(directory, "nový\nsoubor.txt"), "");
+  const index = readFileSync(join(directory, ".git", "index"));
+  assert.equal(await changedFileCount(directory), 3);
+  assert.deepEqual(readFileSync(join(directory, ".git", "index")), index);
+  git("commit", "-m", "Record changes");
+  git("rm", "--cached", "staged.txt");
+  assert.equal(await changedFileCount(directory), 2);
+});
 
 test("workspace discovery accepts canonical repositories, not a sibling, traversal or duplicate", () => {
   const projects = discoverProjects("/home/workspace", [
@@ -135,6 +177,140 @@ test("Codex does not load or resume a thread owned by a different project", asyn
   await assert.rejects(app.prompt(id, repo.id, "Úkol"), { status: 404 });
   await assert.rejects(app.detail(id, repo.id), { status: 404 });
 });
+
+test("Steer targets the current turn and the durable queue starts later prompts in order", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "workspace-prompt-queue-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "history.json");
+  let busy = true;
+  const submissions: unknown[][] = [];
+  const call: Parameters<typeof createWorkspace>[0] = async (
+    method,
+    params,
+  ) => {
+    if (method === "thread/read" || method === "thread/resume")
+      return {
+        thread: {
+          ...thread,
+          status: { type: busy ? "active" : "idle" },
+          turns: busy
+            ? [{ id: "running", status: "inProgress", items: [] }]
+            : [],
+        },
+      };
+    if (method === "model/list")
+      return {
+        data: [
+          {
+            model: "example",
+            defaultReasoningEffort: "medium",
+            supportedReasoningEfforts: [
+              { reasoningEffort: "medium" },
+              { reasoningEffort: "high" },
+            ],
+          },
+        ],
+      };
+    if (method === "turn/steer") {
+      submissions.push([method, params?.input[0].text, params?.expectedTurnId]);
+      return { turnId: "running" };
+    }
+    if (method === "turn/start") {
+      assert.equal(typeof params?.clientUserMessageId, "string");
+      submissions.push([
+        method,
+        params?.input[0].text,
+        params?.model,
+        params?.effort,
+      ]);
+      return { turn: { status: "completed" } };
+    }
+    throw new Error(method);
+  };
+  const make = () => createWorkspace(call, async () => [repo], root, file);
+  const app = make();
+  await app.enqueue(id, repo.id, "První", { model: "example", effort: "high" });
+  await app.enqueue(id, repo.id, "Druhý", {});
+  await app.enqueue(id, repo.id, "Odebrat", {});
+  const detail = await app.detail(id, repo.id);
+  assert.equal(detail.activeTurnId, "running");
+  await app.cancelQueued(id, repo.id, detail.queue[2].id);
+  await assert.rejects(app.steer(id, repo.id, "Stará zpráva", "old"), {
+    status: 409,
+  });
+  await app.steer(id, repo.id, "Úprava", "running");
+  const afterRestart = make();
+  await afterRestart.flushQueue();
+  assert.deepEqual(submissions, [["turn/steer", "Úprava", "running"]]);
+  assert.equal((await afterRestart.detail(id, repo.id)).queue.length, 2);
+  busy = false;
+  await Promise.all([afterRestart.flushQueue(), afterRestart.flushQueue()]);
+  assert.equal((await afterRestart.detail(id, repo.id)).queue.length, 1);
+  await afterRestart.flushQueue();
+  assert.deepEqual(submissions, [
+    ["turn/steer", "Úprava", "running"],
+    ["turn/start", "První", "example", "high"],
+    ["turn/start", "Druhý", undefined, undefined],
+  ]);
+});
+
+test("Queue preserves a prompt with uncertain delivery without submitting it twice", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "workspace-prompt-uncertain-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "history.json");
+  let messageId: string | undefined;
+  let confirmed = false;
+  let attempts = 0;
+  const make = () =>
+    createWorkspace(
+      async (method, params) => {
+        if (method === "turn/start") {
+          attempts++;
+          messageId = params?.clientUserMessageId;
+          throw new Error("transport closed");
+        }
+        if (method === "thread/read" || method === "thread/resume")
+          return {
+            thread: {
+              ...thread,
+              turns: confirmed
+                ? [
+                    {
+                      id: "delivered",
+                      items: [
+                        {
+                          type: "userMessage",
+                          id: "message",
+                          clientId: messageId,
+                          content: [{ text: "Prompt" }],
+                        },
+                      ],
+                    },
+                  ]
+                : [],
+            },
+          };
+        throw new Error(method);
+      },
+      async () => [repo],
+      root,
+      file,
+    );
+  const app = make();
+  await app.enqueue(id, repo.id, "Prompt", {});
+  await app.flushQueue();
+  const afterRestart = make();
+  await afterRestart.flushQueue();
+  assert.equal(
+    (await afterRestart.detail(id, repo.id)).queue[0].status,
+    "unconfirmed",
+  );
+  assert.equal(attempts, 1);
+  confirmed = true;
+  await afterRestart.flushQueue();
+  assert.deepEqual((await afterRestart.detail(id, repo.id)).queue, []);
+  assert.equal(attempts, 1);
+});
 test("Codex lists and resumes stored threads and reads the old archive without starting it", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "workspace-history-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -201,30 +377,71 @@ test("Codex lists and resumes stored threads and reads the old archive without s
     "turn/start",
   ]);
 });
-test("Codex renders user text, commands, agent messages and failed turns in order", () => {
+test("Codex shows activity only during a turn and keeps its final answer and any error", () => {
   const items = [
     { id: "a", type: "userMessage", content: [{ type: "text", text: "Git?" }] },
+    { type: "reasoning", summary: ["Ověřím stav."] },
     {
       type: "commandExecution",
       command: "git status",
       status: "completed",
       aggregatedOutput: "clean",
     },
-    { type: "agentMessage", text: "Hotovo" },
+    { type: "plan", text: "Další krok" },
+    { type: "agentMessage", text: "Průběh", phase: "commentary" },
+    {
+      type: "agentMessage",
+      text: "Rozpracovaná odpověď",
+      phase: "partial_answer",
+    },
+    {
+      id: "answer",
+      type: "agentMessage",
+      text: "Hotovo",
+      phase: "final_answer",
+    },
   ];
+  const live = chatMessages(
+    { ...thread, turns: [{ id: "turn", status: "inProgress", items }] },
+    new Map([["answer", "Hoto"]]),
+  );
+  assert.deepEqual(
+    live[1].parts.map((part) => part.type),
+    ["reasoning", "tool", "text", "text", "text", "text"],
+  );
+  assert.equal(live[1].parts.at(-1)?.text, "Hoto");
+
   const messages = chatMessages({
     ...thread,
+    model: "current-model",
     turns: [
-      { id: "turn", items },
-      { id: "bad", items: [], error: { message: "incomplete" } },
+      { id: "turn", status: "completed", items },
+      {
+        id: "bad",
+        status: "failed",
+        items: [items[2]],
+        error: { message: "incomplete" },
+      },
+      { id: "stopped", status: "interrupted", items: [items[2], items[4]] },
+      {
+        id: "legacy",
+        status: "completed",
+        items: [items[2], { type: "agentMessage", text: "Starší odpověď" }],
+      },
     ],
   });
   assert.deepEqual(
     messages.map((x) => x.info.role),
-    ["user", "assistant", "assistant"],
+    ["user", "assistant", "assistant", "assistant"],
   );
-  assert.equal(messages[1].parts[1].text, "Hotovo");
+  assert.equal(messages[1].info.id, live[1].info.id);
+  assert.deepEqual(messages[1].parts, [{ type: "text", text: "Hotovo" }]);
+  assert.equal(messages[1].info.modelID, undefined);
+  assert.deepEqual(messages[2].parts, []);
   assert.ok(messages[2].info.error);
+  assert.deepEqual(messages[3].parts, [
+    { type: "text", text: "Starší odpověď" },
+  ]);
 });
 test("Codex checks authorization before creating a thread, and does not retry an uncertain turn", async () => {
   let logged = false;
@@ -264,4 +481,77 @@ test("deleting an idle or running session targets only its verified Codex thread
     await app.remove(id, repo.id);
     assert.deepEqual(calls, ["thread/read", "thread/delete"]);
   }
+});
+
+test("Codex validates the model and effort before starting a session and forwards both on every turn", async () => {
+  const turns: unknown[] = [];
+  let starts = 0;
+  let settings = { model: "example", reasoningEffort: "medium" };
+  const app = createWorkspace(
+    async (method, params) => {
+      switch (method) {
+        case "model/list":
+          return {
+            data: [
+              { hidden: true, model: "hidden" },
+              {
+                model: "example",
+                displayName: "Example",
+                isDefault: true,
+                defaultReasoningEffort: "medium",
+                supportedReasoningEfforts: ["medium", "xhigh"].map(
+                  (reasoningEffort) => ({ reasoningEffort }),
+                ),
+              },
+            ],
+          };
+        case "account/read":
+          return { account: { type: "chatgpt" } };
+        case "thread/start":
+          starts++;
+          assert.equal(params?.model, "example");
+          return { thread };
+        case "thread/read":
+          return { thread: { ...thread, ...settings } };
+        case "turn/start":
+          turns.push([params?.model, params?.effort]);
+          if (params?.model)
+            settings = { model: params.model, reasoningEffort: params.effort };
+          return { turn: { status: "completed" } };
+        default:
+          throw new Error(method);
+      }
+    },
+    async () => [repo],
+    root,
+  );
+  assert.deepEqual(
+    (await app.models()).map((m) => m.efforts),
+    [["medium", "xhigh"]],
+  );
+  await assert.rejects(app.create(repo.id, "Test", { model: "hidden" }), {
+    status: 400,
+  });
+  await assert.rejects(
+    app.create(repo.id, "Test", { model: "example", effort: "low" }),
+    { status: 400 },
+  );
+  assert.equal(starts, 0);
+  await app.create(repo.id, "Test", { model: "example", effort: "xhigh" });
+  assert.deepEqual((await app.detail(id, repo.id)).promptSettings, {
+    model: "example",
+    effort: "xhigh",
+  });
+  await app.prompt(id, repo.id, "Další", {
+    model: "example",
+    effort: "medium",
+  });
+  assert.deepEqual(turns, [
+    ["example", "xhigh"],
+    ["example", "medium"],
+  ]);
+  assert.deepEqual((await app.detail(id, repo.id)).promptSettings, {
+    model: "example",
+    effort: "medium",
+  });
 });

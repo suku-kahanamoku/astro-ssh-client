@@ -12,6 +12,9 @@ export interface Project {
   relative: string;
   directory: string;
 }
+export interface ProjectWithChanges extends Project {
+  changedFiles?: number;
+}
 export interface Session {
   id: string;
   title: string;
@@ -97,4 +100,28 @@ const validSession =
 export function assertSession(id: string) {
   if (!validSession.test(id))
     throw new WorkspaceError(404, "Relace nebyla nalezena.");
+}
+
+export const effortLabels = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra",
+};
+export type Effort = keyof typeof effortLabels;
+export interface PromptSettings {
+  model?: string;
+  effort?: string;
+}
+export interface QueuedPromptRow {
+  id: string;
+  preview: string;
+  status: "waiting" | "sending" | "unconfirmed";
+}
+export interface PromptModel {
+  model: string;
+  name: string;
+  efforts: Effort[];
+  defaultEffort?: Effort;
+  isDefault: boolean;
 }

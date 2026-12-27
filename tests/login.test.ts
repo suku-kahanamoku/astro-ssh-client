@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { after, test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,6 +39,48 @@ function jar() {
 }
 const request = new Request("http://localhost:4321/login", {
   headers: { "user-agent": "test" },
+});
+const loginState = mkdtempSync(join(tmpdir(), "workspace-session-tests-"));
+process.env.XDG_STATE_HOME = loginState;
+after(() => rmSync(loginState, { recursive: true, force: true }));
+
+test("A Google session survives a process restart and logout revokes it on disk", () => {
+  const cookies = jar();
+  login(cookies, request, "google");
+  const value = cookies.get(
+    config.managed ? "__Host-workspace" : "workspace_local",
+  )?.value;
+  assert.ok(value);
+  const checkInFreshProcess = (elapsed: number) => {
+    const child = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `import { readFileSync } from "node:fs";
+      import { session } from "./src/modules/WorkspaceModule/server/sessions.ts";
+      const { token, now } = JSON.parse(readFileSync(0, "utf8"));
+      Date.now = () => now;
+      const cookies = { get: () => ({ value: token }) };
+      const request = new Request("http://localhost:4321/login", {
+        headers: { "user-agent": "test" },
+      });
+      console.log(session(cookies, request)?.method ?? "expired");`,
+      ],
+      {
+        input: JSON.stringify({ token: value, now: Date.now() + elapsed }),
+        encoding: "utf8",
+      },
+    );
+    assert.equal(child.status, 0, child.stderr);
+    return child.stdout.trim();
+  };
+  assert.equal(checkInFreshProcess(0), "google");
+  assert.equal(checkInFreshProcess(12 * 60 * 60 * 1000), "expired");
+  logout(cookies);
+  assert.equal(checkInFreshProcess(0), "expired");
 });
 test("Browser login rotates sessions, binds the browser and invalidates cookies on logout", () => {
   const cookies = jar();

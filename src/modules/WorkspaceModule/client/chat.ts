@@ -1,5 +1,11 @@
+import { mountPromptOptions } from "./prompt-options";
 import MarkdownIt from "markdown-it";
-import type { ChatMessage, Session } from "../contracts";
+import type {
+  ChatMessage,
+  PromptSettings,
+  QueuedPromptRow,
+  Session,
+} from "../contracts";
 import { api, element, node, showError } from "./api";
 
 const md = new MarkdownIt({ html: false, linkify: true });
@@ -34,7 +40,7 @@ function details(label: string, value: unknown) {
   );
   return out;
 }
-function messageRow(message: ChatMessage) {
+function messageRows(message: ChatMessage) {
   const info = message.info,
     article = node("article", undefined, "workspace-message");
   article.dataset.role = info.role;
@@ -56,7 +62,12 @@ function messageRow(message: ChatMessage) {
   for (const part of message.parts) {
     const content = text(part.text);
     if (part.type === "text") {
-      if (content) article.append(linkifyMarkdown(content));
+      if (content)
+        article.append(
+          info.role === "user"
+            ? node("p", content, "workspace-prompt-text")
+            : linkifyMarkdown(content),
+        );
       continue;
     }
     if (part.type === "reasoning") {
@@ -93,7 +104,10 @@ function messageRow(message: ChatMessage) {
       ),
     );
   }
+  const rows: HTMLElement[] = message.parts.length ? [article] : [];
   if (info.error) {
+    const error = node("aside", undefined, "workspace-action");
+    error.dataset.messageId = info.id;
     if (
       document.getElementById("openai-start") &&
       /401|unauthorized|sign in|not authenticated|authentication required/i.test(
@@ -106,18 +120,22 @@ function messageRow(message: ChatMessage) {
         element("openai-start").click();
         element("openai").scrollIntoView({ block: "center" });
       };
-      article.append(node("p", "Přihlášení k OpenAI vypršelo."), login);
+      error.append(node("p", "Přihlášení k OpenAI vypršelo."), login);
     }
-    article.append(details("Chyba Codex", info.error));
+    error.append(details("Chyba Codex", info.error));
+    rows.push(error);
   }
-  return article;
+  return rows;
 }
 
 interface Detail {
   session: Session;
+  promptSettings?: PromptSettings;
   messages: ChatMessage[];
   archived?: boolean;
   status: { type: string; message?: string };
+  activeTurnId?: string;
+  queue: QueuedPromptRow[];
   permissions: Record<string, unknown>[];
   questions: Record<string, unknown>[];
   todos: unknown;
@@ -132,11 +150,16 @@ export function mountChat(id: string, project: string, observe: Watch) {
     prompt = element<HTMLTextAreaElement>("prompt");
   const abort = element<HTMLButtonElement>("abort-session");
   const form = element<HTMLFormElement>("prompt-form");
-  const submit = form.querySelector("button[type=submit]") as HTMLButtonElement;
+  const promptOptions = mountPromptOptions(true);
+  const submit = element<HTMLButtonElement>("send-prompt");
+  const queue = element<HTMLButtonElement>("queue-prompt");
+  const steer = element<HTMLButtonElement>("steer-prompt");
   let rendered = "",
     loaded = false,
     active = false,
     sending = false;
+  let activeTurnId: string | undefined;
+  let pendingPrompts = 0;
   const submitted = new URLSearchParams(location.search).get("submitted");
   let queuedUntil = submitted === "yes" ? Date.now() + 5000 : 0;
   if (submitted) {
@@ -153,9 +176,17 @@ export function mountChat(id: string, project: string, observe: Watch) {
   }
   function sync() {
     prompt.disabled = !loaded;
-    submit.disabled = !loaded || active || sending;
+    const hasDraft = Boolean(prompt.value.trim());
+    const canQueue = active || pendingPrompts > 0;
+    submit.hidden = canQueue && hasDraft;
+    submit.disabled = !loaded || canQueue || sending || !hasDraft;
+    queue.hidden = !canQueue || !hasDraft;
+    steer.hidden = !active || !hasDraft;
+    queue.disabled = !loaded || sending;
+    steer.disabled = !loaded || sending || !activeTurnId;
     abort.hidden = !active;
   }
+  prompt.addEventListener("input", sync);
   function operations(data: Detail) {
     const area = element("session-actions");
     const nodes: HTMLElement[] = [];
@@ -179,6 +210,26 @@ export function mountChat(id: string, project: string, observe: Watch) {
         }
       });
       return b;
+    }
+    if (data.queue?.length) {
+      const box = node("section", undefined, "workspace-action");
+      box.append(node("strong", "Fronta · " + data.queue.length));
+      for (const entry of data.queue) {
+        const row = node("div", undefined, "workspace-form-actions");
+        row.append(node("span", entry.preview, "workspace-queued-prompt"));
+        if (entry.status === "sending") row.append(node("span", "Odesílá se…"));
+        else {
+          if (entry.status === "unconfirmed")
+            row.append(
+              node("span", "Doručení se nepotvrdilo. Zkontroluj historii."),
+            );
+          row.append(
+            button("Odebrat", () => action("cancel-queued", { id: entry.id })),
+          );
+        }
+        box.append(row);
+      }
+      nodes.push(box);
     }
     for (const permission of data.permissions) {
       const box = node("section", undefined, "workspace-action");
@@ -271,6 +322,7 @@ export function mountChat(id: string, project: string, observe: Watch) {
   let actionSnapshot = "";
   const refresh = observe(async () => {
     const data = await api<Detail>(base + query);
+    if (data.promptSettings) promptOptions.sync(data.promptSettings);
     loaded = !data.archived;
     form.hidden = Boolean(data.archived);
     const working = data.status.type === "busy" || data.status.type === "retry";
@@ -281,6 +333,8 @@ export function mountChat(id: string, project: string, observe: Watch) {
     )
       queuedUntil = 0;
     active = working || Date.now() < queuedUntil;
+    activeTurnId = data.activeTurnId;
+    pendingPrompts = data.queue?.length ?? 0;
     sync();
     element("workspace-title").textContent =
       data.session.title || "Relace bez názvu";
@@ -326,7 +380,7 @@ export function mountChat(id: string, project: string, observe: Watch) {
         log.scrollHeight - log.scrollTop - log.clientHeight < 100;
       log.replaceChildren(
         ...(data.messages.length
-          ? data.messages.map(messageRow)
+          ? data.messages.flatMap(messageRows)
           : [node("p", "Relace zatím neobsahuje zprávy.")]),
       );
       for (const d of log.querySelectorAll<HTMLDetailsElement>("details"))
@@ -345,30 +399,55 @@ export function mountChat(id: string, project: string, observe: Watch) {
       data.permissions,
       data.questions,
       data.todos,
+      data.queue,
     ]);
     if (actions !== actionSnapshot) {
       operations(data);
       actionSnapshot = actions;
     }
   });
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  async function send(mode: "prompt" | "queue" | "steer") {
+    const draft = prompt.value;
+    if (
+      !loaded ||
+      sending ||
+      !draft.trim() ||
+      (mode === "prompt" && (active || pendingPrompts > 0))
+    )
+      return;
+    const expectedTurnId = activeTurnId;
+    if (mode === "steer" && (!active || !expectedTurnId)) return;
     sending = true;
     sync();
     showError("prompt-error");
     try {
-      await action("prompt", { prompt: prompt.value });
-      prompt.value = "";
-      active = true;
-      queuedUntil = Date.now() + 5000;
+      const options = promptOptions.get();
+      if (mode === "steer")
+        await action(mode, { prompt: draft, expectedTurnId });
+      else {
+        await action(mode, { prompt: draft, ...options });
+        promptOptions.submitted(options);
+      }
+      if (prompt.value === draft) prompt.value = "";
+      if (mode === "prompt") {
+        active = true;
+        queuedUntil = Date.now() + 5000;
+      }
       await refresh();
     } catch (err) {
       showError("prompt-error", err);
+      await refresh();
     } finally {
       sending = false;
       sync();
     }
+  }
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void send("prompt");
   });
+  queue.addEventListener("click", () => void send("queue"));
+  steer.addEventListener("click", () => void send("steer"));
   abort.addEventListener("click", async () => {
     abort.disabled = true;
     showError("prompt-error");

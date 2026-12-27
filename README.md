@@ -26,7 +26,12 @@ s tunelem použij `HOST=::1` a adresu http://[::1]:4321.
 
 ## Práce s Codexem
 
-Vyber projekt a pošli první prompt. Codex ukládá vlákna na stroji, kde běží CLI.
+Vyber projekt a napiš první prompt. Pod textovým polem můžeš zvolit model
+a náročnost (Low, Medium, High nebo Extra). Nabídka závisí na modelu.
+U existující relace formulář načte z Codexu naposledy uložený model a náročnost.
+Volbu můžeš změnit pro další prompt.
+
+Codex ukládá vlákna na stroji, kde běží CLI.
 Web umí načíst historii, pokračovat v relaci, přerušit běžící tah, zobrazit změny
 a žádosti o souhlas. Uzavření karty nezastaví serverovou práci.
 Pro práci napříč projekty vyber **Contabo · celý workspace**. V sekci Projekty najdeš také **Terminál Contaba**. Výchozí adresář pro obě akce je kořen projektů.
@@ -75,7 +80,8 @@ Na Contabu Nginx pomocí `auth_request` kontroluje relaci Google před každým
 požadavkem včetně API a statických souborů. Veřejné jsou pouze `GET /login`
 a `POST /api/login`. Na serveru nastav `GOOGLE_OWNER_EMAIL` ve vlastním `.env`
 a webové Client ID v `GOOGLE_CLIENT_ID` nebo použij již nastavené ID ve stavovém
-adresáři. Relace trvá 12 hodin a zaniká při odhlášení nebo restartu klienta.
+adresáři. Přihlášení platí 12 hodin nebo do odhlášení. Prohlížeč používá
+cookie `HttpOnly` a server uchovává relaci ve stavovém adresáři i po restartu.
 Heslo z `workspace-access.txt` a Basic pro mobilní API fungují pouze v lokálním režimu.
 
 V [Google Cloud](https://console.cloud.google.com/auth/clients) přidej do **Authorized

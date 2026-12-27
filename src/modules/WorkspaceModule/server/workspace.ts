@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join, normalize } from "node:path";
+import { dirname, join, normalize } from "node:path";
 
 import {
   assertSession,
+  effortLabels,
+  type Effort,
+  type PromptModel,
+  type PromptSettings,
+  type QueuedPromptRow,
   groupSessions,
   validatePrompt,
   WorkspaceError,
@@ -16,6 +21,7 @@ import { codex, updates, type Fields } from "./codex";
 import { stateDirectory } from "./access";
 import { projects } from "./connection";
 import { config } from "./config";
+import { promptQueue } from "./prompt-queue";
 
 const under = (cwd: string, base: string) =>
   typeof cwd === "string" &&
@@ -53,7 +59,6 @@ function asPart(item: Fields): Record<string, unknown> {
           .map((s: Fields) => s.text ?? s.path ?? s.name ?? s.type)
           .join("\n"),
       };
-    case "agentMessage":
     case "plan":
       return { type: "text", text: item.text };
     case "reasoning":
@@ -89,7 +94,23 @@ function asPart(item: Fields): Record<string, unknown> {
       };
   }
 }
-export function chatMessages(thread: Fields) {
+function finalItems(items: Fields[], status: unknown) {
+  const answers = items.filter(
+    (item) => item.type === "agentMessage" && item.phase === "final_answer",
+  );
+  if (answers.length) return answers;
+  if (status === "interrupted" || status === "failed") return [];
+
+  // Older providers omit phases. Only a text message after the last activity
+  // can stand in for the final answer.
+  const last = items.at(-1);
+  return last?.type === "agentMessage" && last.phase == null ? [last] : [];
+}
+
+export function chatMessages(
+  thread: Fields,
+  streaming?: ReadonlyMap<string, string>,
+) {
   const messages: ChatMessage[] = [];
   for (const turn of thread.turns ?? []) {
     const assistant: ChatMessage = {
@@ -97,7 +118,6 @@ export function chatMessages(thread: Fields) {
         id: turn.id,
         role: "assistant",
         time: { created: (turn.startedAt ?? thread.createdAt) * 1000 },
-        modelID: thread.model ?? undefined,
       },
       parts: [],
     };
@@ -111,8 +131,25 @@ export function chatMessages(thread: Fields) {
           },
           parts: [asPart(item)],
         });
-      } else assistant.parts.push(asPart(item));
+      }
     }
+    const items = turn.items.filter(
+      (item: Fields) => item.type !== "userMessage",
+    );
+    const working = turn.status === "inProgress";
+    assistant.parts = (
+      working ? items : finalItems(items, turn.status)
+    ).flatMap((item: Fields) => {
+      const text =
+        working && item.type === "agentMessage"
+          ? (streaming?.get(item.id) ?? item.text)
+          : item.text;
+      if (item.type === "agentMessage")
+        return typeof text === "string" && text.trim()
+          ? [{ type: "text", text }]
+          : [];
+      return [asPart(item)];
+    });
     if (turn.error)
       assistant.info.error = { data: { message: turn.error.message } };
     if (assistant.parts.length || turn.error) messages.push(assistant);
@@ -121,14 +158,13 @@ export function chatMessages(thread: Fields) {
 }
 
 type Rpc = typeof codex.call;
-async function listThreads(call: Rpc) {
+async function listPages(call: Rpc, method: string, params: Fields = {}) {
   const rows: Fields[] = [];
   let cursor: string | undefined;
   do {
-    const res = await call("thread/list", {
+    const res = await call(method, {
       limit: 100,
-      sortKey: "updated_at",
-      sourceKinds: ["appServer", "cli", "vscode", "exec"],
+      ...params,
       cursor,
     });
     rows.push(...res.data);
@@ -200,6 +236,10 @@ export function createWorkspace(
   };
   const attached = new Set<string>();
   const active = new Map<string, string>();
+  const completed = new Map<string, string>();
+  const starting = new Set<string>();
+  const sendingQueued = new Set<string>();
+  const queue = promptQueue(join(dirname(historyFile), "prompt-queue.json"));
   const plans = new Map<string, Fields[]>();
   const streaming = new Map<string, Map<string, string>>();
   const changes = (event: Fields) => {
@@ -210,7 +250,13 @@ export function createWorkspace(
   if (call === rpc) {
     updates.on("thread/deleted", (e) => {
       changes(e);
+      completed.delete(e.threadId);
       attached.delete(e.threadId);
+      try {
+        discardThreadQueue(e.threadId);
+      } catch (error) {
+        console.error("Frontu smazané relace se nepodařilo vyčistit.", error);
+      }
       for (const [key, request] of codex.approvals)
         if (request.params.threadId === e.threadId) codex.approvals.delete(key);
       updates.emit("change");
@@ -219,7 +265,11 @@ export function createWorkspace(
       changes(e);
       active.set(e.threadId, e.turn.id);
     });
-    updates.on("turn/completed", changes);
+    updates.on("turn/completed", (e) => {
+      completed.set(e.threadId, e.turn.id);
+      if (!active.has(e.threadId) || active.get(e.threadId) === e.turn.id)
+        changes(e);
+    });
     updates.on("turn/plan/updated", (e) => plans.set(e.threadId, e.plan));
     updates.on("item/agentMessage/delta", (e) => {
       let items = streaming.get(e.threadId);
@@ -232,6 +282,7 @@ export function createWorkspace(
     updates.on("disconnect", () => {
       attached.clear();
       active.clear();
+      completed.clear();
       plans.clear();
       streaming.clear();
     });
@@ -261,21 +312,151 @@ export function createWorkspace(
     return { thread: thread as Fields, entry: undefined };
   }
   const policy = { approvalPolicy: "on-request", sandbox: "workspace-write" };
-  async function begin(id: string, prompt: string) {
+  async function models(): Promise<PromptModel[]> {
+    const rows = await listPages(call, "model/list");
+    return rows
+      .filter((row) => !row.hidden)
+      .map((row) => {
+        const efforts = (Object.keys(effortLabels) as Effort[]).filter(
+          (level) =>
+            row.supportedReasoningEfforts.some(
+              (option: Fields) => option.reasoningEffort === level,
+            ),
+        );
+        return {
+          model: row.model,
+          name: row.displayName || row.model,
+          efforts,
+          defaultEffort: efforts.includes(row.defaultReasoningEffort)
+            ? row.defaultReasoningEffort
+            : undefined,
+          isDefault: row.isDefault,
+        };
+      });
+  }
+  async function selection({
+    model,
+    effort,
+  }: Record<string, unknown>): Promise<PromptSettings> {
+    if (model === undefined && effort === undefined) return {};
+    const selected = (await models()).find((item) => item.model === model);
+    const level = selected?.efforts.find((item) => item === effort);
+    if (!selected || (effort !== undefined && !level))
+      throw new WorkspaceError(
+        400,
+        "Vyber dostupný model a podporovanou náročnost.",
+      );
+    return { model: selected.model, effort: level ?? selected.defaultEffort };
+  }
+  const input = (text: string) => [{ type: "text", text, text_elements: [] }];
+  async function begin(
+    id: string,
+    prompt: string,
+    options: PromptSettings,
+    clientUserMessageId?: string,
+  ) {
     const { turn } = await call("turn/start", {
       threadId: id,
-      input: [{ type: "text", text: prompt, text_elements: [] }],
+      ...options,
+      input: input(prompt),
+      clientUserMessageId,
     });
-    if (turn.status === "inProgress") active.set(id, turn.id);
+    if (turn.status === "inProgress" && completed.get(id) !== turn.id)
+      active.set(id, turn.id);
     updates.emit("change");
+  }
+  async function attach(id: string, thread: Fields) {
+    if (attached.has(id)) return;
+    const resumed = await call("thread/resume", {
+      threadId: id,
+      cwd: thread.cwd,
+      ...policy,
+    });
+    if (resumed.thread.id !== id || resumed.thread.cwd !== thread.cwd)
+      throw missing();
+    attached.add(id);
+  }
+  function removeQueued(id: string) {
+    queue.update((entries) =>
+      entries.some((entry) => entry.id === id)
+        ? entries.filter((entry) => entry.id !== id)
+        : entries,
+    );
+    updates.emit("change");
+  }
+  function discardThreadQueue(id: string) {
+    queue.update((entries) =>
+      entries.some((entry) => entry.threadId === id)
+        ? entries.filter((entry) => entry.threadId !== id)
+        : entries,
+    );
+  }
+  function runningTurn(id: string, thread: Fields) {
+    return (active.get(id) ??
+      thread.turns?.findLast(
+        (turn: Fields) =>
+          turn.status === "inProgress" && turn.id !== completed.get(id),
+      )?.id) as string | undefined;
+  }
+  async function dispatchQueued(id: string) {
+    const next = queue.read().find((entry) => entry.threadId === id);
+    if (!next || starting.has(id)) return;
+    starting.add(id);
+    try {
+      const { thread } = await owned(
+        id,
+        next.projectId,
+        Boolean(next.dispatched),
+      );
+      if (!thread) return;
+      if (next.dispatched) {
+        const found = thread.turns?.some((turn: Fields) =>
+          turn.items?.some(
+            (item: Fields) =>
+              item.type === "userMessage" && item.clientId === next.id,
+          ),
+        );
+        if (found) removeQueued(next.id);
+        return;
+      }
+      if (active.has(id) || busy(thread)) return;
+      await attach(id, thread);
+      if (!queue.read().some((entry) => entry.id === next.id)) return;
+      // Record the attempt before sending so a timeout or restart cannot
+      // automatically submit the same prompt again.
+      queue.update((entries) =>
+        entries.map((entry) =>
+          entry.id === next.id ? { ...entry, dispatched: true } : entry,
+        ),
+      );
+      sendingQueued.add(next.id);
+      updates.emit("change");
+      try {
+        await begin(id, next.text, next.settings, next.id);
+        removeQueued(next.id);
+      } finally {
+        sendingQueued.delete(next.id);
+        updates.emit("change");
+      }
+    } finally {
+      starting.delete(id);
+    }
   }
   return {
     inventory,
+    models,
     project,
+    async flushQueue() {
+      const ids = new Set(queue.read().map((entry) => entry.threadId));
+      await Promise.allSettled([...ids].map(dispatchQueued));
+    },
     async sessions() {
       const [repos, threads] = await Promise.all([
         inventory(),
-        listThreads(call),
+        listPages(call, "thread/list", {
+          sortKey: "updated_at",
+          sourceKinds: ["appServer", "cli", "vscode", "exec"],
+        }),
       ]);
       const byDepth = [...repos].sort(
         (a, b) => b.directory.length - a.directory.length,
@@ -298,7 +479,11 @@ export function createWorkspace(
       for (const item of archives()) add(item.session, false);
       return groupSessions([...groups.values()]);
     },
-    async create(projectId: unknown, raw: unknown) {
+    async create(
+      projectId: unknown,
+      raw: unknown,
+      settings: Record<string, unknown> = {},
+    ) {
       const text = validatePrompt(raw);
       const p = await project(projectId, true);
       const { account, requiresOpenaiAuth } = await call("account/read", {
@@ -306,7 +491,9 @@ export function createWorkspace(
       });
       if (!account && requiresOpenaiAuth)
         throw new WorkspaceError(401, "Nejprve přihlas Codex přes ChatGPT.");
+      const options = await selection(settings);
       const { thread } = await call("thread/start", {
+        model: options.model,
         cwd: p.directory,
         ...policy,
       });
@@ -315,7 +502,7 @@ export function createWorkspace(
       if (thread.cwd !== p.directory) throw missing();
       attached.add(id);
       try {
-        await begin(id, text);
+        await begin(id, text, options);
       } catch (e) {
         if (e instanceof WorkspaceError && e.status !== 504) throw e;
         return { id, projectId: p.id, unconfirmed: true };
@@ -326,6 +513,7 @@ export function createWorkspace(
       const { entry } = await owned(id, projectId);
       if (!entry) {
         await call("thread/delete", { threadId: id });
+        discardThreadQueue(id);
         return;
       }
       const remaining = archives().filter((item) => item !== entry);
@@ -348,20 +536,8 @@ export function createWorkspace(
       page?: { limit: number; before?: string },
     ) {
       const { thread, entry } = await owned(id, projectId, true);
-      const messages = entry?.messages ?? chatMessages(thread!);
-      const live = streaming.get(id);
-      if (thread && live?.size) {
-        const turn = thread.turns.at(-1);
-        const last = messages.at(-1);
-        if (turn && last && last.info.id === turn.id) {
-          for (const [itemId, text] of live) {
-            const offset = turn.items
-              .filter((i: Fields) => i.type !== "userMessage")
-              .findIndex((i: Fields) => i.id === itemId);
-            if (offset !== -1) last.parts[offset] = { type: "text", text };
-          }
-        }
-      }
+      const messages =
+        entry?.messages ?? chatMessages(thread!, streaming.get(id));
       const cursor = page?.before
         ? messages.findIndex((m) => m.info.id === page.before)
         : messages.length;
@@ -370,17 +546,42 @@ export function createWorkspace(
       const start = page ? Math.max(0, cursor - page.limit) : 0;
       return {
         session: entry?.session ?? asSession(thread!),
+        promptSettings: thread && {
+          model: thread.model ?? undefined,
+          effort: thread.reasoningEffort ?? undefined,
+        },
         messages: messages.slice(start, cursor),
         nextCursor: start ? messages[start].info.id : null,
         status: {
           type: thread && (busy(thread) || active.has(id)) ? "busy" : "idle",
         },
+        activeTurnId: thread && runningTurn(id, thread),
+        queue: queue
+          .read()
+          .filter((entry) => entry.threadId === id)
+          .map((entry): QueuedPromptRow => ({
+            id: entry.id,
+            preview:
+              entry.text.length > 180
+                ? entry.text.slice(0, 180) + "…"
+                : entry.text,
+            status: sendingQueued.has(entry.id)
+              ? "sending"
+              : entry.dispatched
+                ? "unconfirmed"
+                : "waiting",
+          })),
         ...requests(id),
         todos: plans.get(id) ?? [],
         archived: Boolean(entry),
       };
     },
-    async prompt(id: string, projectId: unknown, raw: unknown) {
+    async prompt(
+      id: string,
+      projectId: unknown,
+      raw: unknown,
+      settings: Record<string, unknown> = {},
+    ) {
       const text = validatePrompt(raw);
       const { thread } = await owned(id, projectId);
       if (!thread)
@@ -388,22 +589,88 @@ export function createWorkspace(
           409,
           "Archiv je pouze ke čtení. Vytvoř novou relaci Codexu.",
         );
-      if (active.has(id) || busy(thread))
+      if (queue.read().some((entry) => entry.threadId === id))
+        throw new WorkspaceError(
+          409,
+          "V relaci čekají zprávy ve frontě. Přidej prompt do fronty nebo ji nejdřív vyprázdni.",
+        );
+      if (starting.has(id) || active.has(id) || busy(thread))
         throw new WorkspaceError(
           409,
           "Relace už pracuje. Počkej na dokončení nebo ji zastav.",
         );
-      if (!attached.has(id)) {
-        const resumed = await call("thread/resume", {
-          threadId: id,
-          cwd: thread.cwd,
-          ...policy,
-        });
-        if (resumed.thread.id !== id || resumed.thread.cwd !== thread.cwd)
-          throw missing();
-        attached.add(id);
+      starting.add(id);
+      try {
+        const options = await selection(settings);
+        await attach(id, thread);
+        await begin(id, text, options);
+      } finally {
+        starting.delete(id);
       }
-      await begin(id, text);
+    },
+    async enqueue(
+      id: string,
+      projectId: unknown,
+      raw: unknown,
+      settings: Record<string, unknown>,
+    ) {
+      const text = validatePrompt(raw);
+      const { thread } = await owned(id, projectId);
+      if (!thread) throw new WorkspaceError(409, "Archiv je pouze ke čtení.");
+      const options = await selection(settings);
+      queue.update((entries) => {
+        if (
+          entries.length >= 100 ||
+          entries.filter((entry) => entry.threadId === id).length >= 12
+        )
+          throw new WorkspaceError(409, "Fronta promptů je plná.");
+        return [
+          ...entries,
+          {
+            id: randomUUID(),
+            threadId: id,
+            projectId: projectId as string,
+            text,
+            settings: options,
+          },
+        ];
+      });
+      updates.emit("change");
+    },
+    async cancelQueued(id: string, projectId: unknown, itemId: unknown) {
+      const { thread } = await owned(id, projectId);
+      if (!thread) throw new WorkspaceError(409, "Archiv je pouze ke čtení.");
+      const entry = queue
+        .read()
+        .find((entry) => entry.threadId === id && entry.id === itemId);
+      if (!entry) throw new WorkspaceError(404, "Prompt už není ve frontě.");
+      if (sendingQueued.has(entry.id))
+        throw new WorkspaceError(409, "Prompt se právě odesílá.");
+      removeQueued(entry.id);
+    },
+    async steer(
+      id: string,
+      projectId: unknown,
+      raw: unknown,
+      expectedTurnId: unknown,
+    ) {
+      const text = validatePrompt(raw);
+      const { thread } = await owned(id, projectId, true);
+      if (!thread) throw new WorkspaceError(409, "Archiv je pouze ke čtení.");
+      if (
+        typeof expectedTurnId !== "string" ||
+        runningTurn(id, thread) !== expectedTurnId
+      )
+        throw new WorkspaceError(
+          409,
+          "Původní tah už neběží. Zprávu můžeš poslat znovu.",
+        );
+      await call("turn/steer", {
+        threadId: id,
+        expectedTurnId,
+        input: input(text),
+      });
+      updates.emit("change");
     },
     async abort(id: string, p: unknown) {
       const { thread } = await owned(id, p, true);
@@ -461,3 +728,13 @@ export function createWorkspace(
 }
 const rpc: Rpc = (...args) => codex.call(...args);
 export const workspace = createWorkspace(rpc, projects);
+let queueTimer: ReturnType<typeof setInterval> | undefined;
+export function startPromptQueue() {
+  queueTimer ??= setInterval(() => {
+    void workspace
+      .flushQueue()
+      .catch((error) =>
+        console.error("Frontu promptů se nepodařilo načíst.", error),
+      );
+  }, 2500).unref();
+}

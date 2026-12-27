@@ -1,5 +1,7 @@
+import { mountPromptOptions } from "./prompt-options";
+import { projectActions, projectChangeCount } from "./project-actions";
 import { mountOpenAI } from "./openai";
-import type { Project, SessionRow } from "../contracts";
+import type { Project, ProjectWithChanges, SessionRow } from "../contracts";
 import { api, element, node, showError } from "./api";
 
 type View = "dashboard" | "ai" | "session" | "projects" | "project" | "missing";
@@ -26,8 +28,8 @@ function table<T>(
   headers: string[],
   rows: T[],
   columns: (row: T) => HTMLElement[],
-  href: (row: T) => string,
   empty: string,
+  href?: (row: T) => string,
 ) {
   const snapshot = JSON.stringify(rows);
   if (target.dataset.snapshot === snapshot) return;
@@ -53,23 +55,27 @@ function table<T>(
   const body = table.createTBody();
   rows.forEach((value) => {
     const row = body.insertRow();
+    const url = href?.(value);
     columns(value).forEach((content, i) => {
       const cell = row.insertCell();
-      if (i === 0) {
+      if (i === 0 && url) {
         const a = node("a");
-        a.href = href(value);
+        a.href = url;
         a.append(content);
         cell.append(a);
       } else cell.append(content);
     });
-    row.addEventListener("click", (e) => {
-      if (
-        e.target instanceof Element &&
-        !e.target.closest("a,button") &&
-        !window.getSelection()?.toString()
-      )
-        location.assign(href(value));
-    });
+    if (url) {
+      row.classList.add("clickable-row");
+      row.addEventListener("click", (e) => {
+        if (
+          e.target instanceof Element &&
+          !e.target.closest("a,button") &&
+          !window.getSelection()?.toString()
+        )
+          location.assign(url);
+      });
+    }
   });
   shell.append(table);
   target.replaceChildren(shell);
@@ -146,8 +152,8 @@ function sessionsTable(
         remove,
       ];
     },
-    sessionLink,
     "Tady zatím nejsou žádné relace.",
+    sessionLink,
   );
 }
 
@@ -211,9 +217,10 @@ function observe(update: () => Promise<void>) {
 
 export async function startView() {
   mountOpenAI();
-  const { view, id } = element("workspace-view").dataset as {
+  const { view, id, managed } = element("workspace-view").dataset as {
     view: View;
     id?: string;
+    managed?: string;
   };
   if (view === "missing") {
     element("connection-status").hidden = true;
@@ -221,6 +228,8 @@ export async function startView() {
   }
   if (view === "dashboard" || view === "ai") {
     const select = element<HTMLSelectElement>("session-project");
+    const projectFilter =
+      new URLSearchParams(location.search).get("project") ?? "";
     let projectSnapshot = "";
     const refresh = observe(async () => {
       const [sessions, projects] = await Promise.all([
@@ -236,13 +245,26 @@ export async function startView() {
         sessionsTable("running-list", active, refresh);
         sessionsTable("finished-list", done, refresh);
       } else {
-        sessionsTable("session-list", sessions, refresh);
+        sessionsTable(
+          "session-list",
+          projectFilter
+            ? sessions.filter((s) => s.projectId === projectFilter)
+            : sessions,
+          refresh,
+        );
+        if (projectFilter) {
+          const project = projects.find((p) => p.id === projectFilter);
+          element("session-list-heading").textContent = project
+            ? "AI relace · " + project.relative
+            : "AI relace projektu";
+          element("clear-session-project").hidden = false;
+        }
         const snapshot = JSON.stringify(projects.map((p) => p.id));
         if (snapshot !== projectSnapshot) {
-          const selected = select.value;
+          const selected = projectSnapshot ? select.value : projectFilter;
           select.replaceChildren(
             new Option("Vyber projekt", ""),
-            ...(element("workspace-view").dataset.managed === "yes"
+            ...(managed === "yes"
               ? [new Option("Contabo · celý workspace", "workspace")]
               : []),
             ...projects.map((p) => new Option(p.relative, p.id)),
@@ -260,7 +282,8 @@ export async function startView() {
         }
       }
     });
-    if (view === "ai")
+    if (view === "ai") {
+      const promptOptions = mountPromptOptions();
       element<HTMLFormElement>("new-session-form").addEventListener(
         "submit",
         async (e) => {
@@ -270,6 +293,7 @@ export async function startView() {
           btn.disabled = true;
           btn.textContent = "Spouštím…";
           showError("new-session-error");
+          const options = promptOptions.get();
           let redirected = false;
           try {
             const result = await api<{
@@ -277,6 +301,7 @@ export async function startView() {
               projectId: string;
               unconfirmed?: boolean;
             }>("sessions", {
+              ...options,
               projectId: select.value,
               prompt: element<HTMLTextAreaElement>("first-prompt").value,
             });
@@ -295,6 +320,7 @@ export async function startView() {
           }
         },
       );
+    }
     return;
   }
   if (view === "session" && id) {
@@ -309,14 +335,33 @@ export async function startView() {
   try {
     if (view === "projects") {
       const data = await api<Project[]>("projects");
+      const actionsByProject = new Map<string, HTMLElement>();
       table(
         element("project-list"),
-        ["Projekt", "Cesta k projektu"],
+        ["Projekt", "Cesta k projektu", "Akce"],
         data,
-        (p) => [node("span", p.name), node("code", p.directory)],
-        (p) => "/projects/" + encodeURIComponent(p.id),
+        (p) => {
+          const actions = projectActions(p, managed === "yes");
+          actionsByProject.set(p.id, actions);
+          return [node("span", p.name), node("code", p.directory), actions];
+        },
         "Ve workspace nebyly nalezeny žádné Git projekty.",
       );
+      if (data.length)
+        void api<ProjectWithChanges[]>("projects?changes=1")
+          .then((counts) => {
+            for (const { id, changedFiles } of counts)
+              if (changedFiles)
+                actionsByProject
+                  .get(id)
+                  ?.append(projectChangeCount(changedFiles));
+          })
+          .catch(() => {
+            showError(
+              "project-changes-error",
+              new Error("Počty nekomitnutých souborů se nepodařilo načíst."),
+            );
+          });
     } else if (id) {
       const p = await api<Project>("projects/" + encodeURIComponent(id));
       element("workspace-title").textContent = p.name;

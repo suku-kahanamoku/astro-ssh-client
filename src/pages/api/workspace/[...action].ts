@@ -13,6 +13,7 @@ import {
   terminalAction,
 } from "../../../modules/WorkspaceModule/server/terminal";
 import { events } from "../../../modules/WorkspaceModule/server/events";
+import { withProjectChangeCounts } from "../../../modules/WorkspaceModule/server/connection";
 
 export const ALL: APIRoute = async ({ request, params, url }) => {
   try {
@@ -21,9 +22,16 @@ export const ALL: APIRoute = async ({ request, params, url }) => {
     if (rest.length) throw new WorkspaceError(404, "Cesta neexistuje.");
     const project = url.searchParams.get("project");
     if (request.method === "GET") {
+      if (resource === "models" && !id) return json(await workspace.models());
       if (resource === "events" && !id) return events(request.signal);
-      if (resource === "projects" && !id)
-        return json(await workspace.inventory());
+      if (resource === "projects" && !id) {
+        const projects = await workspace.inventory();
+        return json(
+          url.searchParams.get("changes") === "1"
+            ? await withProjectChangeCounts(projects)
+            : projects,
+        );
+      }
       if (resource === "projects" && id && !operation)
         return json(await workspace.project(id));
       if (resource === "sessions" && !id)
@@ -65,12 +73,21 @@ export const ALL: APIRoute = async ({ request, params, url }) => {
         }
       }
       if (resource === "sessions" && !id)
-        return json(await workspace.create(body.projectId, body.prompt), 201);
+        return json(
+          await workspace.create(body.projectId, body.prompt, body),
+          201,
+        );
       if (resource === "terminal" && id && operation)
         return json(await terminalAction(id, operation, body));
       if (resource === "sessions" && id) {
         if (operation === "prompt")
-          await workspace.prompt(id, project, body.prompt);
+          await workspace.prompt(id, project, body.prompt, body);
+        else if (operation === "queue")
+          await workspace.enqueue(id, project, body.prompt, body);
+        else if (operation === "cancel-queued")
+          await workspace.cancelQueued(id, project, body.id);
+        else if (operation === "steer")
+          await workspace.steer(id, project, body.prompt, body.expectedTurnId);
         else if (operation === "delete") await workspace.remove(id, project);
         else if (operation === "abort") await workspace.abort(id, project);
         else if (
