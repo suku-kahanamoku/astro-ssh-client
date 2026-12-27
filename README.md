@@ -43,7 +43,7 @@ Každý stroj používá vlastní `.env`. Do Gitu patří jen `.env.example`.
 - **AI relace**: tabulka, založení nové relace s výběrem Git projektu a prvním promptem, detail s historií, nástroji, průběhem a případným schvalováním. Odeslání promptu běží dál i po zavření stránky, dokud běží OpenCode.
 - **Projekty**: automaticky zjištěné Git checkouty pod `WORKSPACE_PATH`; detail může otevřít vlastní interaktivní Bash přes OpenCode PTY, podporuje vstup, změnu velikosti a Ctrl+C. Odchod ze stránky shell neukončuje; k tomu slouží tlačítko **Ukončit shell**.
 
-Relace vznikají v původním OpenCode a můžeš na ně navázat i terminálovým klientem. Přístup k shellu je v této verzi vázán na místní aplikaci (loopback); směrování veřejné adresy není součástí tohoto projektu.
+Relace vznikají v původním OpenCode a můžeš na ně navázat i terminálovým klientem. Web i OpenCode poslouchají na loopbacku. Na Contabu zajišťuje HTTPS přístup k webu samostatná reverzní proxy.
 
 ```sh
 npm test
@@ -85,10 +85,35 @@ sudo systemctl restart astro-ssh-client.service
 sudo systemctl is-active astro-ssh-client.service
 ```
 
-Na počítači s přístupem přes SSH si zobraz údaje pro přihlášení a otevři tunel.
+## Webová konzole na Contabu
+
+Otevři **[Astro SSH Client](https://sorry-jako.eu:10443/ai)** a přihlas se údaji
+webové konzole. Odkaz z `/dev/astro-ssh-client/` vede na stejnou konzoli.
+Přihlášení platí také pro API, živé události a terminál. Počáteční přihlašovací
+údaje si může správce zobrazit na důvěryhodném počítači příkazem:
 
 ```sh
 ssh contabo 'cat /var/lib/astro-ssh-client/astro-ssh-client/workspace-access.txt'
+```
+
+Brána používá samostatný HTTPS port kvůli oddělení od veřejných náhledů na téže
+doméně. HTTPS certifikát čte z adresáře Let's Encrypt pro `sorry-jako.eu`.
+Po aktualizaci čistého checkoutu přes Git a ověření aplikace spusť na Contabu:
+
+```sh
+cd /home/workspace/astro/astro-ssh-client/deploy/contabo
+sudo docker compose config --quiet
+sudo docker compose run --rm --no-deps https nginx -t
+sudo docker compose up -d --force-recreate
+sudo install -m 0755 reload-certificate.sh /etc/letsencrypt/renewal-hooks/deploy/astro-ssh-client
+sudo install -m 0644 ssh-client.html /opt/workspace-gateway/paths/ssh-client.html
+```
+
+Nginx na portu 10443 přijímá jen požadavky na nakonfigurovanou doménu. Před
+předáním na lokální server ověřuje původ požadavku. Provoz OpenCode na portu
+4096 zůstává interní. Stávající SSH tunel lze používat i nadále.
+
+```sh
 ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:4321:127.0.0.21:4321 contabo
 ```
 

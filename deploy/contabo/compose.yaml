@@ -1,0 +1,23 @@
+name: astro-ssh-client-web
+services:
+  https:
+    image: nginx:1.28-alpine
+    container_name: astro-ssh-client-web
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - /etc/letsencrypt/live/sorry-jako.eu:/etc/letsencrypt/live/sorry-jako.eu:ro
+      - /etc/letsencrypt/archive/sorry-jako.eu:/etc/letsencrypt/archive/sorry-jako.eu:ro
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"

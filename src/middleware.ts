@@ -12,7 +12,7 @@ export const onRequest = defineMiddleware(
       });
     if (!checkAccess(request.headers.get("authorization"))) {
       return new Response(
-        "Přihlášení: údaje najdeš v ~/.local/state/astro-ssh-client/workspace-access.txt.",
+        "Pro přístup k projektům a terminálu se přihlas účtem Astro SSH Client.",
         {
           status: 401,
           headers: {
