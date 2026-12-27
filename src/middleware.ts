@@ -16,7 +16,7 @@ export const onRequest = defineMiddleware(
         {
           status: 401,
           headers: {
-            "WWW-Authenticate": 'Basic realm="Contabo Workspace"',
+            "WWW-Authenticate": 'Basic realm="Astro SSH Client"',
             "Content-Type": "text/plain; charset=utf-8",
             "Cache-Control": "no-store",
           },

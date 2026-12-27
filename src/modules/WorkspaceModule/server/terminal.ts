@@ -3,6 +3,8 @@ import { createConnection } from "node:net";
 import { WorkspaceError } from "../contracts";
 import { openCodeAddress, requestOpenCode } from "./connection";
 import { workspace } from "./workspace";
+import { config } from "./config";
+import { dirname } from "node:path";
 
 type Pty = { id: string; cwd: string; title: string; status: string };
 type Listener = ReadableStreamDefaultController<Uint8Array>;
@@ -18,7 +20,7 @@ const encoder = new TextEncoder();
 const frame = (kind: string, value: string) =>
   encoder.encode(`event: ${kind}\ndata: ${JSON.stringify(value)}\n\n`);
 const unavailable = () =>
-  new WorkspaceError(502, "Terminál na Contabu se nepodařilo připojit.");
+  new WorkspaceError(502, "Terminál projektu se nepodařilo připojit.");
 
 async function connect(projectId: string): Promise<Terminal> {
   const project = await workspace.project(projectId);
@@ -34,17 +36,14 @@ async function connect(projectId: string): Promise<Terminal> {
     ((await requestOpenCode("/pty", project.directory, "POST", {
       cwd: project.directory,
       title,
-      command: "/usr/bin/env",
+      command: "/bin/sh",
       args: [
-        "-i",
-        "HOME=/home/ubuntu",
-        "USER=ubuntu",
-        "LOGNAME=ubuntu",
-        "LANG=C.UTF-8",
-        "TERM=xterm-256color",
-        "PATH=/usr/local/bin:/usr/bin:/bin",
-        "/bin/bash",
-        "-l",
+        "-c",
+        'exec /usr/bin/env -i HOME="$HOME" USER="$(id -un)" LOGNAME="$(id -un)" LANG=C.UTF-8 TERM=xterm-256color PATH="$1:$PATH" /bin/bash -l',
+        "workspace-shell",
+        config.host || config.executable === "opencode"
+          ? "/usr/local/bin"
+          : dirname(config.executable),
       ],
     })) as Pty);
   if (!/^pty_[A-Za-z0-9_-]{1,120}$/.test(pty.id)) throw unavailable();

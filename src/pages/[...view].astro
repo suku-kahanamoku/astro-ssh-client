@@ -1,4 +1,5 @@
 ---
+import { config } from "../modules/WorkspaceModule/server/config";
 import WorkspaceLayout from "../layouts/WorkspaceLayout.astro";
 const parts = (Astro.params.view ?? "").split("/").filter(Boolean);
 const [section, id] = parts;
@@ -27,15 +28,15 @@ const eyebrow = {
   dashboard: "Přehled workspace",
   ai: "OpenCode",
   session: "OpenCode",
-  projects: "Workspace na Contabu",
-  project: "Workspace na Contabu",
+  projects: "Workspace",
+  project: "Workspace",
   missing: "Workspace",
 }[view];
 const descriptions = {
-  dashboard: "Běžící práce a historie konverzací na Contabu.",
+  dashboard: "Běžící práce a historie konverzací v OpenCode.",
   ai: "Otevři existující konverzaci nebo zadej nový úkol v konkrétním projektu.",
   session: "Zprávy, průběh a nástroje této konverzace.",
-  projects: "Git projekty v adresáři /home/workspace na Contabu.",
+  projects: `Git projekty v adresáři ${config.root}.`,
   project: "Interaktivní shell v adresáři projektu.",
   missing: "Zkontroluj adresu nebo se vrať na dashboard.",
 };
@@ -170,7 +171,7 @@ const descriptions = {
         <section class="workspace-card">
           <>
             <div class="panel-heading">
-              <h2>Projekty na Contabu</h2>
+              <h2>Git projekty</h2>
             </div>
             <div id="project-list" aria-busy="true">
               <p>Načítám projekty…</p>
@@ -260,7 +261,7 @@ const descriptions = {
           </div>
           <div
             id="terminal-screen"
-            aria-label="Interaktivní terminál Contabo"
+            aria-label="Interaktivní terminál projektu"
             hidden
           />
           <form id="terminal-command-form" class="terminal-command" hidden>

@@ -7,10 +7,11 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "astro dev --host 127.0.0.1 --port 4321",
+    "setup": "node scripts/setup.mjs",
+    "dev": "node --env-file-if-exists=.env ./node_modules/astro/bin/astro.mjs dev --port 4321",
     "check": "astro check",
     "build": "npm run check && astro build",
-    "start": "HOST=127.0.0.1 PORT=4321 node --env-file-if-exists=.env dist/server/entry.mjs",
+    "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "test": "tsx --test tests/*.test.ts",
     "format:check": "prettier --check ."
   },

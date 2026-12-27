@@ -12,7 +12,9 @@ import {
 import { checkLocalRequest } from "../src/modules/WorkspaceModule/server/http";
 
 test("subdirectory sessions use their own status and are attributed to the containing project", async () => {
-  const project = discoverProjects(["/home/workspace/php/is"])[0];
+  const project = discoverProjects("/home/workspace", [
+    "/home/workspace/php/is",
+  ])[0];
   const cwd = project.directory + "/app";
   const history = [
     { id: "ses_nested", title: "Uvnitř", directory: cwd },
@@ -31,6 +33,7 @@ test("subdirectory sessions use their own status and are attributed to the conta
     oc,
     async () => [project],
     async () => history,
+    "/home/workspace",
   );
   assert.deepEqual(
     (await app.sessions()).map((s) => [s.id, s.projectId, s.status]),
@@ -39,7 +42,9 @@ test("subdirectory sessions use their own status and are attributed to the conta
 });
 
 test("uncertain prompt delivery does not delete a newly created session", async () => {
-  const project = discoverProjects(["/home/workspace/php/is"])[0];
+  const project = discoverProjects("/home/workspace", [
+    "/home/workspace/php/is",
+  ])[0];
   const verbs: string[] = [];
   const oc: OpenCodeTransport = async (path, dir, method) => {
     assert.equal(dir, project.directory);
@@ -57,7 +62,7 @@ test("uncertain prompt delivery does not delete a newly created session", async 
 });
 
 test("workspace discovery accepts canonical repositories, not a sibling, traversal or duplicate", () => {
-  const projects = discoverProjects([
+  const projects = discoverProjects("/home/workspace", [
     "/home/workspace/astro/astro-tram",
     "/home/workspace/astro/astro-tram",
     "/home/workspace/astro/../private",
@@ -78,7 +83,7 @@ test("busy and retry states stay active, absent status means idle, sorted newest
     directory: "/home/workspace/php/is",
     time: { updated },
   });
-  const p = discoverProjects(["/home/workspace/php/is"])[0];
+  const p = discoverProjects("/home/workspace", ["/home/workspace/php/is"])[0];
   const rows = groupSessions([
     {
       project: p,
@@ -101,7 +106,9 @@ test("busy and retry states stay active, absent status means idle, sorted newest
 });
 
 test("creates session in selected repository and submits first prompt asynchronously", async () => {
-  const project = discoverProjects(["/home/workspace/php/is"])[0];
+  const project = discoverProjects("/home/workspace", [
+    "/home/workspace/php/is",
+  ])[0];
   const calls: unknown[] = [];
   const transport: OpenCodeTransport = async (
     path,

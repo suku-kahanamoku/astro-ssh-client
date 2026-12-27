@@ -1,7 +1,6 @@
 import {
   assertSession,
   groupSessions,
-  root,
   validatePrompt,
   WorkspaceError,
   type ChatMessage,
@@ -10,6 +9,7 @@ import {
   type Session,
 } from "../contracts";
 import { fetchOpenCode, projects, requestOpenCode } from "./connection";
+import { config } from "./config";
 
 export type OpenCodeTransport = (
   path: string,
@@ -17,12 +17,6 @@ export type OpenCodeTransport = (
   method?: string,
   payload?: unknown,
 ) => Promise<unknown>;
-const historical: Project = {
-  id: "workspace",
-  name: "Workspace",
-  relative: "Workspace",
-  directory: root,
-};
 const under = (path: string, base: string) =>
   typeof path === "string" &&
   (path === base || path.startsWith(base + "/")) &&
@@ -55,7 +49,14 @@ export function createWorkspace(
   oc: OpenCodeTransport,
   inventory: () => Promise<Project[]>,
   list: () => Promise<Session[]> = listAllSessions,
+  root = config.root,
 ) {
+  const historical: Project = {
+    id: "workspace",
+    name: "Workspace",
+    relative: "Workspace",
+    directory: root,
+  };
   async function project(id: unknown, includeHistory = false) {
     if (includeHistory && id === historical.id) return historical;
     const p = (await inventory()).find((p) => p.id === id);

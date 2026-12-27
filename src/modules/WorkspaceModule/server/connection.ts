@@ -2,7 +2,10 @@ import { execFile, spawn } from "node:child_process";
 import { createConnection } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { config } from "./config";
+import { localProjects } from "./projects";
+import { serve, type Connection } from "./opencode";
 import { request as httpRequest } from "node:http";
 import { Readable } from "node:stream";
 import { setTimeout as wait } from "node:timers/promises";
@@ -20,13 +23,9 @@ const ssh = [
   "-o",
   "ForwardAgent=no",
 ];
-const onServer = process.env.WORKSPACE_ON_SERVER === "1";
-const host = process.env.WORKSPACE_SSH_HOST ?? "contabo";
-if (!/^[A-Za-z0-9][A-Za-z0-9_.@-]{0,100}$/.test(host))
-  throw new Error("Invalid WORKSPACE_SSH_HOST");
+const { host, root } = config;
 const credentialCommand = `set -eu; . /etc/opencode-workspace.env; printf '%s\\n%s\\n' "$OPENCODE_SERVER_USERNAME" "$OPENCODE_SERVER_PASSWORD"`;
-const discoverCommand = `find /home/workspace -maxdepth 5 \\( -name node_modules -o -name vendor -o -name .cache -o -name graphify-out \\) -prune -o -name .git -printf '%h\\n' -prune`;
-const remote = (command: string) =>
+const remote = (host: string, command: string) =>
   run("ssh", [...ssh, host, command], {
     timeout: 8500,
     maxBuffer: 256_000,
@@ -34,13 +33,31 @@ const remote = (command: string) =>
 
 let projectCache: ReturnType<typeof fetchProjects> | undefined;
 async function fetchProjects() {
-  const paths = onServer
-    ? (await run("/bin/sh", ["-c", discoverCommand], {
-        timeout: 8500,
-        maxBuffer: 256_000,
-      })).stdout
-    : await remote(discoverCommand);
-  return discoverProjects(paths.split(/\r?\n/));
+  try {
+    const paths = host ? await remoteProjects(host) : await localProjects(root);
+    return discoverProjects(root, paths);
+  } catch {
+    if (host)
+      throw new WorkspaceError(
+        502,
+        "Ověř přístup přes SSH a vzdálený WORKSPACE_PATH.",
+      );
+    throw new WorkspaceError(
+      502,
+      "Projekty nelze načíst. Ověř WORKSPACE_PATH a přístup k adresáři.",
+    );
+  }
+}
+
+async function remoteProjects(host: string) {
+  const quoted = "'" + root.replaceAll("'", "'\\''") + "'";
+  const paths = await remote(
+    host,
+    "find " +
+      quoted +
+      " -maxdepth 5 \\( -name node_modules -o -name vendor -o -name .cache -o -name graphify-out \\) -prune -o -name .git -print0 -prune",
+  );
+  return paths.split("\0").filter(Boolean).map(dirname);
 }
 export function projects() {
   if (!projectCache) {
@@ -58,11 +75,6 @@ export function projects() {
   return projectCache;
 }
 
-interface Connection {
-  base: URL;
-  auth: string;
-  socketPath?: string;
-}
 let connecting: Promise<Connection> | undefined;
 function socketReady(path: string) {
   return new Promise<boolean>((resolve) => {
@@ -78,14 +90,21 @@ function socketReady(path: string) {
   });
 }
 async function connect(): Promise<Connection> {
-  const [username, password] = onServer
-    ? [process.env.OPENCODE_SERVER_USERNAME, process.env.OPENCODE_SERVER_PASSWORD]
-    : (await remote(credentialCommand)).trimEnd().split("\n");
+  if (!host && !config.managed)
+    return serve(config, () => {
+      connecting = undefined;
+    });
+  const [username, password] = !host
+    ? [
+        process.env.OPENCODE_SERVER_USERNAME,
+        process.env.OPENCODE_SERVER_PASSWORD,
+      ]
+    : (await remote(host, credentialCommand)).trimEnd().split("\n");
   if (!username || !password || username.includes(":"))
     throw new Error("OpenCode credentials missing");
   const base = new URL("http://127.0.0.1:4096");
   const auth = `Basic ${Buffer.from(username + ":" + password).toString("base64")}`;
-  if (onServer) return { base, auth };
+  if (!host) return { base, auth };
   const directory = mkdtempSync(join(tmpdir(), "workspace-oc-"));
   const socketPath = join(directory, "api.sock");
   const child = spawn(
@@ -159,7 +178,9 @@ export async function fetchOpenCode(
   return new Promise((resolve, reject) => {
     const request = httpRequest(
       {
-        ...(socketPath ? { socketPath } : { hostname: url.hostname, port: url.port }),
+        ...(socketPath
+          ? { socketPath }
+          : { hostname: url.hostname, port: url.port }),
         path: url.pathname + url.search,
         method,
         signal,

@@ -1,4 +1,3 @@
-export const root = "/home/workspace";
 export class WorkspaceError extends Error {
   constructor(
     public status: number,
@@ -40,7 +39,7 @@ export interface ChatMessage {
   parts: Record<string, unknown>[];
 }
 
-export function discoverProjects(paths: string[]): Project[] {
+export function discoverProjects(root: string, paths: string[]): Project[] {
   const projects: Project[] = [];
   for (const directory of new Set(paths)) {
     if (!directory.startsWith(root + "/")) continue;
@@ -50,7 +49,7 @@ export function discoverProjects(paths: string[]): Project[] {
       pieces.length > 4 ||
       pieces.some(
         (p) =>
-          !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(p) ||
+          !/^[\p{L}\p{N}_][\p{L}\p{N}_. -]*$/u.test(p) ||
           p === "node_modules" ||
           p === "vendor",
       )

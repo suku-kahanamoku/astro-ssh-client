@@ -8,7 +8,7 @@ const date = new Intl.DateTimeFormat("cs-CZ", {
 });
 function connection(ok: boolean) {
   const badge = element("connection-status");
-  badge.textContent = ok ? "Contabo připojeno" : "Contabo nedostupné";
+  badge.textContent = ok ? "OpenCode připojeno" : "OpenCode nedostupné";
   badge.className = `badge ${ok ? "badge-success" : "badge-error"}`;
 }
 function statusName(status: SessionRow["status"]) {
@@ -261,7 +261,7 @@ export async function startView() {
       const data = await api<Project[]>("projects");
       table(
         element("project-list"),
-        ["Projekt", "Cesta na Contabu"],
+        ["Projekt", "Cesta k projektu"],
         data,
         (p) => [node("span", p.name), node("code", p.directory)],
         (p) => "/projects/" + encodeURIComponent(p.id),

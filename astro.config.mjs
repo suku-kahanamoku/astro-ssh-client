@@ -5,7 +5,10 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   output: "server",
   adapter: node({ mode: "standalone" }),
-  server: { host: "127.0.0.1", port: 4321 },
+  server: {
+    host: process.env.HOST === "::1" ? "::1" : "127.0.0.1",
+    port: 4321,
+  },
   trailingSlash: "ignore",
   devToolbar: { enabled: false },
   vite: {

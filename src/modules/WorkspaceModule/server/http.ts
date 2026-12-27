@@ -57,7 +57,7 @@ export function apiError(error: unknown) {
     return json({ error: error.message }, error.status);
   return json(
     {
-      error: "OpenCode na Contabu neodpovídá. Ověř připojení a zkus to znovu.",
+      error: "OpenCode neodpovídá. Ověř připojení a zkus to znovu.",
     },
     502,
   );

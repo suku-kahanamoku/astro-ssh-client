@@ -1,14 +1,70 @@
 # Astro SSH Client
 
-Vývojová konzole pro Contabo Workspace.
+Vývojová konzole pro Git projekty, AI relace a interaktivní terminál přes OpenCode.
 
-## Spuštění na Contabu
+## První spuštění na vlastním počítači
+
+Potřebuješ Linux, Node.js 22.12+ a nainstalovaný OpenCode s přihlášením k vybranému
+poskytovateli modelu. Použij stejného uživatele jako v terminálu s OpenCode.
+
+```sh
+npm ci
+npm run setup -- "/cesta/k/projektům" "/cesta/k/opencode"
+npm run dev
+```
+
+Otevři **http://127.0.0.1:4321**. Při prvním požadavku na OpenCode klient spustí
+`opencode serve` na loopbacku s privátním heslem platným po dobu běhu procesu.
+SSH je volitelné. Pro použití sestavené aplikace spusť `npm run build` a `npm start`.
+
+Při prvním otevření stránky vznikne soubor `~/.local/state/astro-ssh-client/workspace-access.txt` s místním přihlášením do webu. Při nastaveném `XDG_STATE_HOME` najdeš soubor ve stejné podsložce tohoto adresáře. Přístupové údaje jsou mimo zdrojový projekt a soubor je přístupný jen vlastníkovi.
+
+## Nastavení v `.env`
+
+Příkaz `npm run setup` vytvoří soubor `.env` s oprávněním 600. Existující soubor
+zachová. Pokud je OpenCode v PATH a projekty v `~/Workspace`, můžeš argumenty
+vynechat. Cesty lze upravit také ručně podle [.env.example](.env.example).
+
+```dotenv
+OPENCODE_PATH="/absolutní/cesta/k/opencode"
+WORKSPACE_PATH="/absolutní/cesta/k/projektům"
+```
+
+- `OPENCODE_PATH` je spustitelný soubor OpenCode. Cestu zjistíš přes `command -v opencode`.
+- `WORKSPACE_PATH` je kořen se složkami Git projektů. Klient hledá repozitáře až čtyři úrovně pod ním a zobrazuje historii jen z tohoto workspace. V lokálním režimu funguje i `~/`.
+- `HOST=::1` umožní otevřít **http://[::1]:4321** současně s SSH tunelem na `127.0.0.1:4321`. Port je pevný. Aplikaci po změně `.env` znovu spusť. Astro na pozadí ukončíš příkazem `npm run dev -- stop`.
+- Pro vzdálený režim nastav `WORKSPACE_SSH_HOST` na svůj SSH alias a `WORKSPACE_PATH` na absolutní cestu na vzdáleném serveru. SSH vyžaduje ověřený host klíč a přístup ke službě OpenCode na vzdáleném portu 4096 s údaji v `/etc/opencode-workspace.env`. Spustitelný soubor v tomto režimu vybírá služba na vzdáleném počítači.
+
+Každý stroj používá vlastní `.env`. Do Gitu patří jen `.env.example`.
+
+## Práce s projekty
+
+- **Dashboard** zobrazuje běžící a neaktivní relace v nastaveném workspace. Neaktivní relaci lze znovu otevřít a pokračovat.
+- **AI relace**: tabulka, založení nové relace s výběrem Git projektu a prvním promptem, detail s historií, nástroji, průběhem a případným schvalováním. Odeslání promptu běží dál i po zavření stránky, dokud běží OpenCode.
+- **Projekty**: automaticky zjištěné Git checkouty pod `WORKSPACE_PATH`; detail může otevřít vlastní interaktivní Bash přes OpenCode PTY, podporuje vstup, změnu velikosti a Ctrl+C. Odchod ze stránky shell neukončuje; k tomu slouží tlačítko **Ukončit shell**.
+
+Relace vznikají v původním OpenCode a můžeš na ně navázat i terminálovým klientem. Přístup k shellu je v této verzi vázán na místní aplikaci (loopback); směrování veřejné adresy není součástí tohoto projektu.
+
+```sh
+npm test
+npm run build
+```
+
+## Contabo a sdílený OpenCode
 
 Na Contabu běží sestavená aplikace v `/home/workspace/astro/astro-ssh-client` jako služba
 `astro-ssh-client.service`. V režimu `WORKSPACE_ON_SERVER=1` čte projekty
 z `/home/workspace` a používá OpenCode na `127.0.0.1:4096` přímo. Služba
 přebírá přístupové údaje OpenCode ze serverového souboru `/etc/opencode-workspace.env`.
 Samostatné přihlášení do webu je v privátním adresáři služby.
+
+Při prvním nasazení vytvoř `.env` přímo v checkoutu na serveru jako uživatel
+`ubuntu` příkazem `npm run setup -- /home/workspace /usr/local/bin/opencode`.
+Služba webu i služba OpenCode čtou stejný soubor. Proměnnou `WORKSPACE_ON_SERVER=1`
+nastavuje systemd, aby klient používal již běžící OpenCode na portu 4096.
+Pro službu `opencode-workspace` nainstaluj také drop-in
+`opencode-workspace.service.d/paths.conf` do `/etc/systemd/system/opencode-workspace.service.d/`.
+Po změně cest restartuj nejprve `opencode-workspace` a pak `astro-ssh-client`.
 
 Změny nejdřív commitni a pushni na GitHub. Na Contabu aktualizuj čistý checkout
 větve `main` jako uživatel `ubuntu`. Po úspěšném sestavení restartuj službu.
@@ -23,6 +79,7 @@ npm ci
 npm test
 npm run build
 sudo install -m 0644 astro-ssh-client.service /etc/systemd/system/
+sudo install -D -m 0644 opencode-workspace.service.d/paths.conf /etc/systemd/system/opencode-workspace.service.d/paths.conf
 sudo systemctl daemon-reload
 sudo systemctl restart astro-ssh-client.service
 sudo systemctl is-active astro-ssh-client.service
@@ -36,25 +93,3 @@ ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:4321:127.0.0.21:4321 contabo
 ```
 
 Otevři **http://127.0.0.1:4321**. Ctrl+C ukončí tunel. Aplikace dál běží na serveru.
-
-## Lokální vývoj
-
-```sh
-npm ci
-npm run dev
-```
-
-Otevři **http://127.0.0.1:4321**. Astro používá pevný port `4321` a ukončí start při konfliktu. Aplikace předpokládá funkční SSH alias `contabo` s ověřeným host klíčem a přístupem ke konfiguraci služby OpenCode. Volitelně můžeš přepsat alias přes `WORKSPACE_SSH_HOST`. SSH tunel i serverové přihlášení k OpenCode spravuje sama aplikace; prohlížeč se připojuje pouze k místnímu Astro.
-
-Při prvním otevření stránky vznikne soubor `~/.local/state/astro-ssh-client/workspace-access.txt` s místním přihlášením do webu. Při nastaveném `XDG_STATE_HOME` najdeš soubor ve stejné podsložce tohoto adresáře. Přístupové údaje jsou mimo zdrojový projekt a soubor je přístupný jen vlastníkovi.
-
-- **Dashboard** zobrazuje běžící a neaktivní relace na Contabu. Neaktivní relaci lze znovu otevřít a pokračovat.
-- **AI relace**: tabulka, založení nové relace s výběrem Git projektu a prvním promptem, detail s historií, nástroji, průběhem a případným schvalováním. Odeslání promptu běží dál na Contabu i po zavření stránky.
-- **Projekty**: automaticky zjištěné Git checkouty pod `/home/workspace`; detail může otevřít vlastní interaktivní Bash přes OpenCode PTY, podporuje vstup, změnu velikosti a Ctrl+C. Odchod ze stránky shell neukončuje; k tomu slouží tlačítko **Ukončit shell**.
-
-Relace vznikají v původním OpenCode a můžeš na ně navázat i terminálovým klientem. Přístup k shellu je v této verzi vázán na místní aplikaci (`127.0.0.1`); směrování veřejné adresy není součástí tohoto projektu.
-
-```sh
-npm test
-npm run build
-```
