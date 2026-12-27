@@ -10,6 +10,10 @@ async function authenticate(body: Record<string, string>) {
       redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
+    if (response.status === 409 && body.method === "google") {
+      location.reload();
+      return;
+    }
     const result = await response.json();
     if (!response.ok)
       throw new Error(result.error || "Přihlášení se nezdařilo.");
@@ -89,7 +93,11 @@ function googleButton(clientId: string) {
       client_id: clientId,
       nonce: slot.dataset.nonce!,
       callback: ({ credential }) =>
-        void authenticate({ method: "google", credential }),
+        void authenticate({
+          method: "google",
+          credential,
+          nonce: slot.dataset.nonce!,
+        }),
     });
     id.renderButton(slot, {
       type: "standard",

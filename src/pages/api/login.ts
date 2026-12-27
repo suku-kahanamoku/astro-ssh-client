@@ -41,9 +41,15 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         throw new WorkspaceError(401, "Nesprávné jméno nebo heslo.");
       login(cookies, request, "password");
     } else if (body.method === "google") {
+      const nonce = consumeChallenge(cookies, request, body.nonce);
+      if (!nonce)
+        throw new WorkspaceError(
+          409,
+          "Platnost přihlášení vypršela. Otevři přihlášení znovu.",
+        );
       await googleLogin(
         body.credential,
-        consumeChallenge(cookies, request),
+        nonce,
         session(cookies, request)?.method === "password",
       );
       login(cookies, request, "google");

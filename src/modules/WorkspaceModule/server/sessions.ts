@@ -12,7 +12,12 @@ const settings = {
 };
 type Session = { expires: number; peer: string; method: "password" | "google" };
 const sessions = new Map<string, Session>();
-const challenges = new Map<string, { expires: number; peer: string }>();
+const challengeCookie = cookie + "_nonce";
+const challengeLifetime = 15 * 60;
+const challenges = new Map<
+  string,
+  { expires: number; peer: string; browser: string }
+>();
 const id = () => randomBytes(32).toString("base64url");
 function prune(map: Map<string, { expires: number }>, limit: number) {
   for (const [key, item] of map)
@@ -57,22 +62,37 @@ export function login(
 }
 export function issueChallenge(cookies: AstroCookies, request: Request) {
   prune(challenges, 1024);
-  challenges.delete(cookies.get(cookie + "_nonce")?.value ?? "");
+  // One private browser cookie can back several independent Google popups.
+  const existing = cookies.get(challengeCookie)?.value;
+  const browser =
+    existing && /^[A-Za-z0-9_-]{43}$/.test(existing) ? existing : id();
   const nonce = id();
-  challenges.set(nonce, { expires: Date.now() + 300000, peer: peer(request) });
-  cookies.set(cookie + "_nonce", nonce, { ...settings, maxAge: 300 });
+  challenges.set(nonce, {
+    expires: Date.now() + challengeLifetime * 1000,
+    peer: peer(request),
+    browser,
+  });
+  cookies.set(challengeCookie, browser, {
+    ...settings,
+    maxAge: challengeLifetime,
+  });
   return nonce;
 }
-export function consumeChallenge(cookies: AstroCookies, request: Request) {
-  const key = cookies.get(cookie + "_nonce")?.value;
-  if (!key) return;
-  const challenge = challenges.get(key);
-  challenges.delete(key);
-  cookies.delete(cookie + "_nonce", settings);
+
+export function consumeChallenge(
+  cookies: AstroCookies,
+  request: Request,
+  nonce: unknown,
+) {
+  if (typeof nonce !== "string" || nonce.length !== 43) return;
+  const challenge = challenges.get(nonce);
   if (
-    challenge &&
-    challenge.expires > Date.now() &&
-    challenge.peer === peer(request)
+    !challenge ||
+    challenge.browser !== cookies.get(challengeCookie)?.value ||
+    challenge.peer !== peer(request) ||
+    challenge.expires <= Date.now()
   )
-    return key;
+    return;
+  challenges.delete(nonce);
+  return nonce;
 }

@@ -103,11 +103,34 @@ test("The managed gateway requires a Google session for every request", async (t
 test("A Google challenge is single-use and bound to the browser", () => {
   const cookies = jar();
   const nonce = issueChallenge(cookies, request);
-  assert.equal(consumeChallenge(jar(), request), undefined);
-  assert.equal(consumeChallenge(cookies, request), nonce);
-  assert.equal(consumeChallenge(cookies, request), undefined);
-  issueChallenge(cookies, request);
-  assert.equal(consumeChallenge(cookies, new Request(request.url)), undefined);
+  assert.equal(consumeChallenge(jar(), request, nonce), undefined);
+  assert.equal(
+    consumeChallenge(cookies, new Request(request.url), nonce),
+    undefined,
+  );
+  assert.equal(consumeChallenge(cookies, request, nonce), nonce);
+  assert.equal(consumeChallenge(cookies, request, nonce), undefined);
+});
+test("Opening another login tab leaves both Google challenges usable exactly once", () => {
+  const cookies = jar();
+  const first = issueChallenge(cookies, request);
+  const second = issueChallenge(cookies, request);
+  assert.notEqual(first, second);
+  assert.equal(consumeChallenge(cookies, request, undefined), undefined);
+  assert.equal(consumeChallenge(cookies, request, first), first);
+  assert.equal(consumeChallenge(cookies, request, first), undefined);
+  assert.equal(consumeChallenge(cookies, request, second), second);
+});
+test("The login page remains usable after five minutes and rejects expired challenges", (t) => {
+  const cookies = jar();
+  const start = Date.now();
+  const now = t.mock.method(Date, "now", () => start);
+  const first = issueChallenge(cookies, request);
+  const second = issueChallenge(cookies, request);
+  now.mock.mockImplementation(() => start + 6 * 60000);
+  assert.equal(consumeChallenge(cookies, request, first), first);
+  now.mock.mockImplementation(() => start + 16 * 60000);
+  assert.equal(consumeChallenge(cookies, request, second), undefined);
 });
 test("Authentication uses existing credentials and never registers a public Google visitor", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "workspace-login-"));
@@ -126,7 +149,7 @@ test("Authentication uses existing credentials and never registers a public Goog
   assert.equal(checkPassword(username, password + "x"), false);
   await assert.rejects(googleLogin("untrusted", "nonce"), { status: 403 });
   const cookies = jar();
-  issueChallenge(cookies, request);
+  const nonce = issueChallenge(cookies, request);
   const invalidGoogle = await POST({
     cookies,
     request: new Request("http://localhost:4321/api/login", {
@@ -138,6 +161,7 @@ test("Authentication uses existing credentials and never registers a public Goog
       },
       body: JSON.stringify({
         method: "google",
+        nonce,
         email: "owner@example.org",
         passwordSession: true,
         credential: "untrusted",
@@ -145,7 +169,7 @@ test("Authentication uses existing credentials and never registers a public Goog
     }),
   } as APIContext);
   assert.equal(invalidGoogle.status, 403);
-  assert.equal(consumeChallenge(cookies, request), undefined);
+  assert.equal(consumeChallenge(cookies, request, nonce), undefined);
   assert.equal(linkedAccount(), undefined);
   assert.equal(session(cookies, request), undefined);
 });
