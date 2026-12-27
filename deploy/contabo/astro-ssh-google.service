@@ -5,7 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-DynamicUser=yes
+User=ubuntu
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
 RuntimeDirectory=astro-ssh-google
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
