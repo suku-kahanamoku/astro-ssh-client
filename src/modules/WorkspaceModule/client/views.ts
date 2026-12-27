@@ -9,7 +9,7 @@ const date = new Intl.DateTimeFormat("cs-CZ", {
 });
 function connection(ok: boolean) {
   const badge = element("connection-status");
-  badge.textContent = ok ? "OpenCode připojeno" : "OpenCode nedostupné";
+  badge.textContent = ok ? "Codex připojeno" : "Codex nedostupné";
   badge.className = `badge ${ok ? "badge-success" : "badge-error"}`;
 }
 function statusName(status: SessionRow["status"]) {

@@ -10,9 +10,9 @@ import { delimiter, join, resolve } from "node:path";
 
 if (process.argv.length > 4)
   throw new Error(
-    "Použití: npm run setup -- [adresář projektů] [cesta k opencode]",
+    "Použití: npm run setup -- [adresář projektů] [cesta k codex]",
   );
-const [workspace = join(homedir(), "Workspace"), binary = "opencode"] =
+const [workspace = join(homedir(), "Workspace"), binary = "codex"] =
   process.argv.slice(2);
 const candidates = binary.includes("/")
   ? [resolve(binary)]
@@ -27,7 +27,7 @@ const executable = candidates.find((path) => {
 });
 if (!executable)
   throw new Error(
-    "OpenCode nebyl nalezen. Zadej cestu k programu jako druhý argument.",
+    "Codex nebyl nalezen. Zadej cestu k programu jako druhý argument.",
   );
 if (!statSync(workspace).isDirectory())
   throw new Error("Workspace musí být adresář.");
@@ -37,7 +37,7 @@ if (root === "/" || /["\r\n]/.test(root + executable))
 accessSync(root, constants.R_OK | constants.X_OK);
 writeFileSync(
   ".env",
-  'OPENCODE_PATH="' +
+  'CODEX_PATH="' +
     resolve(executable) +
     '"\nWORKSPACE_PATH="' +
     root +

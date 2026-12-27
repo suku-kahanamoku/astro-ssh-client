@@ -46,8 +46,8 @@ function messageRow(message: ChatMessage) {
       info.role === "user"
         ? "Ty"
         : info.modelID
-          ? `OpenCode · ${info.modelID}`
-          : "OpenCode",
+          ? `Codex · ${info.modelID}`
+          : "Codex",
     ),
   );
   if (info.time?.created)
@@ -96,7 +96,7 @@ function messageRow(message: ChatMessage) {
   if (info.error) {
     if (
       document.getElementById("openai-start") &&
-      /(?:token refresh failed|refresh token).*401/i.test(
+      /401|unauthorized|sign in|not authenticated|authentication required/i.test(
         text(record(record(info.error).data).message),
       )
     ) {
@@ -108,7 +108,7 @@ function messageRow(message: ChatMessage) {
       };
       article.append(node("p", "Přihlášení k OpenAI vypršelo."), login);
     }
-    article.append(details("Chyba OpenCode", info.error));
+    article.append(details("Chyba Codex", info.error));
   }
   return article;
 }
@@ -116,6 +116,7 @@ function messageRow(message: ChatMessage) {
 interface Detail {
   session: Session;
   messages: ChatMessage[];
+  archived?: boolean;
   status: { type: string; message?: string };
   permissions: Record<string, unknown>[];
   questions: Record<string, unknown>[];
@@ -191,16 +192,17 @@ export function mountChat(id: string, project: string, observe: Watch) {
         ["always", "Povolit vždy v relaci"],
         ["reject", "Zamítnout"],
       ])
-        box.append(
-          button(label, () =>
-            action("permission", { requestId: permission.id, reply }),
-          ),
-        );
+        if (reply !== "always" || permission.canRemember !== false)
+          box.append(
+            button(label, () =>
+              action("permission", { requestId: permission.id, reply }),
+            ),
+          );
       nodes.push(box);
     }
     for (const question of data.questions) {
       const box = node("section", undefined, "workspace-action");
-      box.append(node("strong", "OpenCode čeká na odpověď"));
+      box.append(node("strong", "Codex čeká na odpověď"));
       const fields: Array<() => string[]> = [];
       const questions = Array.isArray(question.questions)
         ? question.questions.map(record)
@@ -269,7 +271,8 @@ export function mountChat(id: string, project: string, observe: Watch) {
   let actionSnapshot = "";
   const refresh = observe(async () => {
     const data = await api<Detail>(base + query);
-    loaded = true;
+    loaded = !data.archived;
+    form.hidden = Boolean(data.archived);
     const working = data.status.type === "busy" || data.status.type === "retry";
     if (
       working ||
@@ -281,7 +284,9 @@ export function mountChat(id: string, project: string, observe: Watch) {
     sync();
     element("workspace-title").textContent =
       data.session.title || "Relace bez názvu";
-    element("workspace-description").textContent = data.session.directory;
+    element("workspace-description").textContent =
+      (data.archived ? "Archiv · pouze ke čtení · " : "") +
+      data.session.directory;
     const badge = element("session-status");
     badge.className = `badge ${active ? "badge-info" : "badge-outline"}`;
     const state =

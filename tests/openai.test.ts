@@ -1,85 +1,69 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setImmediate } from "node:timers/promises";
-import { createOpenAILogin } from "../src/modules/WorkspaceModule/server/openai";
+import { createCodexLogin } from "../src/modules/WorkspaceModule/server/openai";
 
-const modes = {
-  openai: [
-    { type: "oauth", label: "ChatGPT (browser)" },
-    { type: "api", label: "API key" },
-    { type: "oauth", label: "ChatGPT Pro/Plus (headless)" },
-  ],
-};
-const grant = {
-  method: "auto",
-  url: "https://auth.openai.com/codex/device",
-  instructions: "Enter code: TEST-ONLY",
-  access: "dummy-access",
-  refresh: "dummy-refresh",
+const fake = {
+  type: "chatgptDeviceCode",
+  loginId: "test-1",
+  userCode: "TEST-CODE",
+  verificationUrl: "https://auth.openai.com/codex/device",
 };
 
-test("only OpenCode receives the callback and secrets, with a single pending headless login", async () => {
-  const calls: [string, number | undefined][] = [];
-  const callback = Promise.withResolvers<Response>();
-  const login = createOpenAILogin(async (path, method, signal) => {
-    assert.ok(signal instanceof AbortSignal);
-    calls.push([path, method]);
-    if (path === "/provider/auth") return Response.json(modes);
-    if (path.endsWith("/authorize")) return Response.json(grant);
-    return callback.promise;
+test("Codex owns the device login, reuses it across tabs, and confirms account persistence", async () => {
+  const calls: string[] = [];
+  let connected = false;
+  const login = createCodexLogin(async (method, args) => {
+    calls.push(method);
+    if (method === "account/read")
+      return {
+        account: connected
+          ? { type: "chatgpt", planType: "plus", email: "private" }
+          : null,
+      };
+    assert.deepEqual(args, { type: "chatgptDeviceCode" });
+    return { ...fake, accessToken: "hidden" };
   });
-  const start = login.begin();
-  const concurrent = login.begin();
-  const challenge = await start;
-  assert.deepEqual(await concurrent, challenge);
-  assert.deepEqual(await login.begin(), challenge);
-  assert.deepEqual(challenge, {
-    code: "TEST-ONLY",
-    url: grant.url,
-    id: challenge.id,
+  assert.equal((await login.status()).state, "signedOut");
+  const [one, two] = await Promise.all([login.begin(), login.begin()]);
+  assert.deepEqual(one, two);
+  assert.deepEqual(await login.begin(), {
+    id: fake.loginId,
+    url: fake.verificationUrl,
+    code: fake.userCode,
   });
-  assert.deepEqual(calls, [
-    ["/provider/auth", undefined],
-    ["/provider/openai/oauth/authorize", 2],
-    ["/provider/openai/oauth/callback", 2],
-  ]);
-  assert.throws(() => login.status(undefined), { status: 410 });
-  assert.throws(() => login.status("other"), { status: 410 });
-  assert.deepEqual(login.status(challenge.id), { state: "waiting" });
-  callback.resolve(Response.json(true));
-  await setImmediate();
-  assert.deepEqual(login.status(challenge.id), { state: "connected" });
+  assert.equal(calls.filter((s) => s === "account/login/start").length, 1);
+  login.complete({ loginId: "another", success: true });
+  assert.equal((await login.status(one.id)).state, "waiting");
+  connected = true;
+  login.complete({ loginId: one.id, success: true });
+  assert.deepEqual(await login.status(one.id), {
+    state: "connected",
+    plan: "plus",
+  });
+  await assert.rejects(login.status("unknown"), { status: 410 });
 });
 
-test("reject unexpected login origins and provider responses without returning their content", async () => {
+test("Authentication rejects other hosts, unsupported flows and invalid codes", async () => {
   for (const bad of [
-    { url: grant.url + ".example" },
-    { url: "http://auth.openai.com/codex/device" },
-    { method: "code" },
-    { instructions: "missing" },
+    { verificationUrl: "https://other.invalid/codex/device" },
+    { type: "apiKey" },
+    { userCode: "" },
   ]) {
-    const login = createOpenAILogin(async (path) => {
-      if (path === "/provider/auth") return Response.json(modes);
-      return Response.json({ ...grant, ...bad });
-    });
+    const login = createCodexLogin(async () => ({ ...fake, ...bad }));
     await assert.rejects(login.begin(), { status: 502 });
   }
-  const missing = createOpenAILogin(async () =>
-    Response.json({ openai: [{ type: "api", label: "headless" }] }),
-  );
-  await assert.rejects(missing.begin(), { status: 502 });
 });
 
-test("a failed OpenAI login can be retried, with no upstream error body in the result", async () => {
-  const login = createOpenAILogin(async (path) => {
-    if (path === "/provider/auth") return Response.json(modes);
-    if (path.endsWith("/authorize")) return Response.json(grant);
-    return new Response("sensitive provider error", { status: 401 });
+test("Cancellation clears the device code and revokes the outstanding login in Codex", async () => {
+  const calls: string[] = [];
+  const login = createCodexLogin(async (method, p) => {
+    calls.push(method);
+    if (method === "account/login/cancel")
+      assert.equal(p.loginId, fake.loginId);
+    return fake;
   });
-  const first = await login.begin();
-  await setImmediate();
-  assert.deepEqual(login.status(first.id), { state: "failed" });
-  const second = await login.begin();
-  assert.notEqual(first.id, second.id);
-  assert.throws(() => login.status(first.id), { status: 410 });
+  const grant = await login.begin();
+  await login.cancel();
+  assert.deepEqual(calls, ["account/login/start", "account/login/cancel"]);
+  await assert.rejects(login.status(grant.id), { status: 410 });
 });

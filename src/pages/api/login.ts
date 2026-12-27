@@ -54,7 +54,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       );
       login(cookies, request, "google");
     } else throw new WorkspaceError(400, "Neplatný způsob přihlášení.");
-    return json({ connect: body.method !== "password" && needsChatGPT() });
+    return json({
+      connect: body.method !== "password" && (await needsChatGPT()),
+    });
   } catch (e) {
     return apiError(e);
   }

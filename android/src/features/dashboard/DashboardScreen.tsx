@@ -15,7 +15,7 @@ export function DashboardScreen(){
   },[sessions.data]);
   return <Page><SectionList sections={sessions.data?sections:[]} keyExtractor={item=>item.key} contentContainerStyle={styles.content} stickySectionHeadersEnabled={false}
     onRefresh={()=>{void sessions.refetch();void projects.refetch();}} refreshing={sessions.isRefetching&&sessions.fetchStatus==='fetching'}
-    ListHeaderComponent={<><Heading title="Dashboard" eyebrow="Contabo Workspace" subtitle="Přehled OpenCode a práce na serveru."/>
+    ListHeaderComponent={<><Heading title="Dashboard" eyebrow="Contabo Workspace" subtitle="Přehled Codex a práce na serveru."/>
       <View style={[styles.row,{marginBottom:12}]}>{[ ['Běží',sessions.data?sections[0]?.count:undefined],['Neaktivní',sessions.data?sections[1]?.count:undefined],['Projekty',projects.data?.length] ].map(([label,value])=><Surface key={label} style={{flex:1,minWidth:88}}><Copy muted style={{fontSize:13}}>{label}</Copy><Copy style={{fontSize:25,fontWeight:'800',lineHeight:31}}>{value??'–'}</Copy></Surface>)}</View>
       <StatePanel loading={sessions.isPending} error={sessions.error} retry={()=>void sessions.refetch()}/></>}
     renderSectionHeader={({section})=><Copy accessibilityRole="header" style={{fontWeight:'800',fontSize:19,marginVertical:8}}>{section.title} · {section.count}</Copy>}

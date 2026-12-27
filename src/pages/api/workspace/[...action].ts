@@ -6,7 +6,6 @@ import {
   json,
   readJson,
 } from "../../../modules/WorkspaceModule/server/http";
-import { config } from "../../../modules/WorkspaceModule/server/config";
 import { openaiLogin } from "../../../modules/WorkspaceModule/server/openai";
 import { workspace } from "../../../modules/WorkspaceModule/server/workspace";
 import {
@@ -22,7 +21,7 @@ export const ALL: APIRoute = async ({ request, params, url }) => {
     if (rest.length) throw new WorkspaceError(404, "Cesta neexistuje.");
     const project = url.searchParams.get("project");
     if (request.method === "GET") {
-      if (resource === "events" && !id) return await events(request.signal);
+      if (resource === "events" && !id) return events(request.signal);
       if (resource === "projects" && !id)
         return json(await workspace.inventory());
       if (resource === "projects" && id && !operation)
@@ -57,9 +56,13 @@ export const ALL: APIRoute = async ({ request, params, url }) => {
     }
     if (request.method === "POST") {
       const body = await readJson(request);
-      if (config.managed && resource === "openai" && !operation) {
+      if (resource === "openai" && !operation) {
         if (id === "start") return json(await openaiLogin.begin());
-        if (id === "status") return json(openaiLogin.status(body.id));
+        if (id === "status") return json(await openaiLogin.status(body.id));
+        if (id === "cancel") {
+          await openaiLogin.cancel();
+          return json({ ok: true });
+        }
       }
       if (resource === "sessions" && !id)
         return json(await workspace.create(body.projectId, body.prompt), 201);

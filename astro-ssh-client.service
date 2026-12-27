@@ -1,7 +1,7 @@
 [Unit]
-Description=Astro SSH Client for OpenCode Workspace
-After=network.target opencode-workspace.service
-Wants=opencode-workspace.service
+Description=Astro SSH Client for Codex Workspace
+After=network.target codex-workspace.service
+Wants=codex-workspace.service
 
 [Service]
 Type=simple
@@ -11,7 +11,6 @@ WorkingDirectory=/home/workspace/astro/astro-ssh-client
 Environment=HOST=127.0.0.21 PORT=4321 NODE_ENV=production WORKSPACE_ON_SERVER=1
 Environment=XDG_STATE_HOME=/var/lib/astro-ssh-client
 EnvironmentFile=/home/workspace/astro/astro-ssh-client/.env
-EnvironmentFile=/etc/opencode-workspace.env
 StateDirectory=astro-ssh-client
 StateDirectoryMode=0700
 ExecStart=/usr/local/bin/node dist/server/entry.mjs
@@ -20,6 +19,7 @@ RestartSec=5
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
+BindReadOnlyPaths=-/tmp/codex-daemon-1000
 ProtectSystem=strict
 ProtectHome=read-only
 ProtectKernelTunables=yes

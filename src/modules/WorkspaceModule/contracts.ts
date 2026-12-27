@@ -69,7 +69,7 @@ export function groupSessions(groups: Membership[]): SessionRow[] {
   const rows = new Map<string, SessionRow>();
   for (const { project, sessions, status } of groups)
     for (const session of sessions) {
-      if (!/^ses_[A-Za-z0-9_-]+$/.test(session.id)) continue;
+      if (!validSession.test(session.id)) continue;
       const existing = rows.get(session.id);
       const raw = status[session.id]?.type;
       const state = raw === "busy" || raw === "retry" ? raw : "idle";
@@ -92,7 +92,9 @@ export function validatePrompt(raw: unknown) {
   return raw.trim();
 }
 
+const validSession =
+  /^(?:ses_[A-Za-z0-9_-]{1,120}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
 export function assertSession(id: string) {
-  if (!/^ses_[A-Za-z0-9_-]{1,120}$/.test(id))
+  if (!validSession.test(id))
     throw new WorkspaceError(404, "Relace nebyla nalezena.");
 }

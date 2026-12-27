@@ -6,9 +6,9 @@ Mobilní klient pro stejné Workspace API jako `astro-ssh-client`. Expo Router s
 
 1. Spusť webový `astro-ssh-client` z nadřazené složky na `127.0.0.1:4321`.
 2. Připoj telefon přes USB s aktivním laděním (nebo použij emulátor) a spusť `adb reverse tcp:4321 tcp:4321`.
-3. V aplikaci zadej `http://127.0.0.1:4321` a přihlašovací údaje z webového Workspace. Aplikace používá stejné relace a Git projekty na Contabu jako web. Po zadání promptu můžeš aplikaci zavřít: OpenCode pokračuje na Contabu.
+3. V aplikaci zadej `http://127.0.0.1:4321` a přihlašovací údaje z webového Workspace. Aplikace používá stejné relace a Git projekty na Contabu jako web. Po zadání promptu můžeš aplikaci zavřít: Codex pokračuje na Contabu.
 
-USB build povoluje HTTP výhradně na této loopback adrese. Běžný build přijímá důvěryhodný HTTPS origin hostující toto Workspace API. Adresa OpenCode ani stávající brána pro Astro náhledy toto API nenahrazují.
+USB build povoluje HTTP výhradně na této loopback adrese. Běžný build přijímá důvěryhodný HTTPS origin hostující toto Workspace API. Adresa Codex ani stávající brána pro Astro náhledy toto API nenahrazují.
 
 ## Vývoj a APK
 

@@ -27,14 +27,14 @@ const heading = {
 }[view];
 const eyebrow = {
   dashboard: "Přehled workspace",
-  ai: "OpenCode",
-  session: "OpenCode",
+  ai: "Codex",
+  session: "Codex",
   projects: "Workspace",
   project: "Workspace",
   missing: "Workspace",
 }[view];
 const descriptions = {
-  dashboard: "Běžící práce a historie konverzací v OpenCode.",
+  dashboard: "Běžící práce a historie konverzací v Codexu.",
   ai: "Otevři existující konverzaci nebo zadej nový úkol v konkrétním projektu.",
   session: "Zprávy, průběh a nástroje této konverzace.",
   projects: `Git projekty v adresáři ${config.root}.`,
@@ -122,11 +122,11 @@ const descriptions = {
     }
 
     {
-      config.managed && (view === "ai" || view === "session") && (
+      (view === "ai" || view === "session" || view === "dashboard") && (
         <section
           id="openai"
           class="workspace-card"
-          data-connect={needsChatGPT() ? "yes" : "no"}
+          data-connect={(await needsChatGPT()) ? "yes" : "no"}
         >
           <div class="workspace-form-actions">
             <button
@@ -137,13 +137,13 @@ const descriptions = {
               Přihlásit přes ChatGPT
             </button>
             <span id="openai-status" role="status">
-              OpenCode na Contabu
+              Ověřuji účet Codexu…
             </span>
           </div>
           <div id="openai-grant" hidden>
             <p>
               Zadej tento jednorázový kód jen na stránce OpenAI a potvrď
-              připojení Contaba. Po potvrzení se vrať do této karty.
+              připojení Codexu. Po potvrzení se vrať do této karty.
             </p>
             <div class="workspace-form-actions">
               <code class="text-xl font-bold select-all" id="openai-code" />
@@ -155,8 +155,28 @@ const descriptions = {
               >
                 Otevřít přihlášení OpenAI ↗
               </a>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                id="openai-cancel"
+              >
+                Zrušit kód
+              </button>
             </div>
           </div>
+          <p class="text-sm mt-2">
+            Přihlášení platí i po zavření prohlížeče. Pokud OpenAI vyžaduje
+            povolení kódu zařízení, zapni ho v{" "}
+            <a
+              class="link"
+              href="https://chatgpt.com/#settings/Security"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              zabezpečení ChatGPT
+            </a>
+            .
+          </p>
           <p id="openai-error" class="form-error" role="alert" hidden />
         </section>
       )
@@ -180,7 +200,7 @@ const descriptions = {
                 class="textarea"
                 rows="3"
                 maxlength="100000"
-                placeholder="Co má OpenCode v projektu udělat?"
+                placeholder="Co má Codex v projektu udělat?"
               />
               <button class="btn btn-primary" type="submit" disabled>
                 Spustit relaci

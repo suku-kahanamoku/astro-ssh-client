@@ -1,89 +1,69 @@
 # Astro SSH Client
 
-Vývojová konzole pro Git projekty, AI relace a interaktivní terminál přes OpenCode.
+Webová konzole pro správu projektů, relací Codex CLI a interaktivních terminálů.
+Backend používá přímo JSON-RPC protokol příkazu `codex app-server`. Verze CLI
+je připnutá v `package-lock.json`. Terminál používá PTY z `command/exec`.
 
-## První spuštění na vlastním počítači
+## Lokální spuštění
 
-Potřebuješ Linux, Node.js 22.12+ a nainstalovaný OpenCode s přihlášením k vybranému
-poskytovateli modelu. Použij stejného uživatele jako v terminálu s OpenCode.
+Vyžaduje Node.js 22.12+, npm, Git a Bash. Příkazy spouštěj v kořeni tohoto repozitáře.
 
 ```sh
 npm ci
-npm run setup -- "/cesta/k/projektům" "/cesta/k/opencode"
+npm run setup -- "$HOME/Workspace" "$PWD/node_modules/.bin/codex"
 npm run dev
 ```
 
-Otevři **http://127.0.0.1:4321**. Při prvním požadavku na OpenCode klient spustí
-`opencode serve` na loopbacku s privátním heslem platným po dobu běhu procesu.
-SSH je volitelné. Pro použití sestavené aplikace spusť `npm run build` a `npm start`.
+Otevři http://localhost:4321/login. Přístupové údaje do lokálního formuláře
+vzniknou při prvním spuštění v `~/.local/state/astro-ssh-client/workspace-access.txt`.
+Pro běh sestavené aplikace použij `npm run build` a `npm start`.
+Nastavení je v lokálním souboru `.env` s právy 600. V Gitu je jen `.env.example`.
+`WORKSPACE_PATH` určuje kořen projektů. `CODEX_PATH` určuje spustitelný soubor.
+Pro volitelný vzdálený vývoj přes SSH nastav `WORKSPACE_SSH_HOST` na svůj SSH alias
+a obě cesty podle vzdáleného stroje. Host musí být předem ověřen v known_hosts.
+V lokálním režimu se server spouští přes stdio. Pro samostatný místní web současně
+s tunelem použij `HOST=::1` a adresu http://[::1]:4321.
 
-Při prvním otevření stránky vznikne soubor `~/.local/state/astro-ssh-client/workspace-access.txt` s místním přihlášením do webu. Při nastaveném `XDG_STATE_HOME` najdeš soubor ve stejné podsložce tohoto adresáře. Přístupové údaje jsou mimo zdrojový projekt a soubor je přístupný jen vlastníkovi.
+## Práce s Codexem
 
-## Nastavení v `.env`
+Vyber projekt a pošli první prompt. Codex ukládá vlákna na stroji, kde běží CLI.
+Web umí načíst historii, pokračovat v relaci, přerušit běžící tah, zobrazit změny
+a žádosti o souhlas. Uzavření karty nezastaví serverovou práci.
+Každá nová relace používá `workspace-write` a `on-request`. Rozšíření oprávnění
+potvrzuje vlastník konzole. Terminál má oprávnění systémového uživatele a běží
+nezávisle na dostupnosti ChatGPT.
 
-Příkaz `npm run setup` vytvoří soubor `.env` s oprávněním 600. Existující soubor
-zachová. Pokud je OpenCode v PATH a projekty v `~/Workspace`, můžeš argumenty
-vynechat. Cesty lze upravit také ručně podle [.env.example](.env.example).
+Po výběru Google účtu na serveru tě konzole při chybějícím přihlášení Codexu
+nasměruje na AI relace. Přes **Přihlásit přes ChatGPT** můžeš propojení kdykoli
+obnovit. Kód zadej jen na oficiální stránce OpenAI, kterou otevře odkaz u kódu.
+U osobního účtu povol v nastavení zabezpečení ChatGPT přihlášení kódem zařízení.
+Codex ukládá přihlášení do svého vlastního adresáře na serveru a sám ho obnovuje.
+Konzole používá `account/read`, `account/login/start` a `account/login/completed`.
+Webovému klientu předává pouze jednorázový kód, oficiální adresu a stav autorizace.
 
-```dotenv
-OPENCODE_PATH="/absolutní/cesta/k/opencode"
-WORKSPACE_PATH="/absolutní/cesta/k/projektům"
-```
+## Instalace na Contabu
 
-- `OPENCODE_PATH` je spustitelný soubor OpenCode. Cestu zjistíš přes `command -v opencode`.
-- `WORKSPACE_PATH` je kořen se složkami Git projektů. Klient hledá repozitáře až čtyři úrovně pod ním a zobrazuje historii jen z tohoto workspace. V lokálním režimu funguje i `~/`.
-- `HOST=::1` umožní otevřít **http://[::1]:4321** současně s SSH tunelem na `127.0.0.1:4321`. Port je pevný. Aplikaci po změně `.env` znovu spusť. Astro na pozadí ukončíš příkazem `npm run dev -- stop`.
-- Pro vzdálený režim nastav `WORKSPACE_SSH_HOST` na svůj SSH alias a `WORKSPACE_PATH` na absolutní cestu na vzdáleném serveru. SSH vyžaduje ověřený host klíč a přístup ke službě OpenCode na vzdáleném portu 4096 s údaji v `/etc/opencode-workspace.env`. Spustitelný soubor v tomto režimu vybírá služba na vzdáleném počítači.
-
-Každý stroj používá vlastní `.env`. Do Gitu patří jen `.env.example`.
-
-## Práce s projekty
-
-- **Dashboard** zobrazuje běžící a neaktivní relace v nastaveném workspace. Neaktivní relaci lze znovu otevřít a pokračovat.
-- **AI relace**: tabulka, založení nové relace s výběrem Git projektu a prvním promptem, detail s historií, nástroji, průběhem a případným schvalováním. Odeslání promptu běží dál i po zavření stránky, dokud běží OpenCode.
-- **Projekty**: automaticky zjištěné Git checkouty pod `WORKSPACE_PATH`; detail může otevřít vlastní interaktivní Bash přes OpenCode PTY, podporuje vstup, změnu velikosti a Ctrl+C. Odchod ze stránky shell neukončuje; k tomu slouží tlačítko **Ukončit shell**.
-
-Relace vznikají v původním OpenCode a můžeš na ně navázat i terminálovým klientem. Web i OpenCode poslouchají na loopbacku. Na Contabu zajišťuje HTTPS přístup k webu samostatná reverzní proxy.
-
-```sh
-npm test
-npm run build
-```
-
-## Contabo a sdílený OpenCode
-
-Na Contabu běží sestavená aplikace v `/home/workspace/astro/astro-ssh-client` jako služba
-`astro-ssh-client.service`. V režimu `WORKSPACE_ON_SERVER=1` čte projekty
-z `/home/workspace` a používá OpenCode na `127.0.0.1:4096` přímo. Služba
-přebírá přístupové údaje OpenCode ze serverového souboru `/etc/opencode-workspace.env`.
-Samostatné přihlášení do webu je v privátním adresáři služby.
-
-Při prvním nasazení vytvoř `.env` přímo v checkoutu na serveru jako uživatel
-`ubuntu` příkazem `npm run setup -- /home/workspace /usr/local/bin/opencode`.
-Služba webu i služba OpenCode čtou stejný soubor. Proměnnou `WORKSPACE_ON_SERVER=1`
-nastavuje systemd, aby klient používal již běžící OpenCode na portu 4096.
-Pro službu `opencode-workspace` nainstaluj také drop-in
-`opencode-workspace.service.d/paths.conf` do `/etc/systemd/system/opencode-workspace.service.d/`.
-Po změně cest restartuj nejprve `opencode-workspace` a pak `astro-ssh-client`.
-
-Změny nejdřív commitni a pushni na GitHub. Na Contabu aktualizuj čistý checkout
-větve `main` jako uživatel `ubuntu`. Po úspěšném sestavení restartuj službu.
+Proveď `git pull --ff-only`, `npm install`, `npm test` a `npm run build`.
+Nastav `WORKSPACE_PATH=/home/workspace` a `CODEX_PATH=codex` v serverovém `.env`.
+Systemd spouští samostatný Codex jako uživatele ubuntu. App-server komunikuje
+přes privátní unixový socket pod `/run/codex-workspace`. Web nemá veřejné rozhraní
+Codexu ani přímý přístup k jeho přihlášení. Na Ubuntu 24.04 se profil AppArmor
+pro vytváření sandboxů přiděluje výhradně službě Codexu.
 
 ```sh
-set -e
-cd /home/workspace/astro/astro-ssh-client
-test "$(git branch --show-current)" = main
-test -z "$(git status --porcelain)"
-git pull --ff-only
-npm ci
-npm test
-npm run build
-sudo install -m 0644 astro-ssh-client.service /etc/systemd/system/
-sudo install -D -m 0644 opencode-workspace.service.d/paths.conf /etc/systemd/system/opencode-workspace.service.d/paths.conf
+sudo install -m 0644 deploy/contabo/codex-workspace.apparmor /etc/apparmor.d/codex-workspace
+sudo apparmor_parser -r /etc/apparmor.d/codex-workspace
+sudo install -m 0644 deploy/contabo/codex-workspace.service astro-ssh-client.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl restart astro-ssh-client.service
-sudo systemctl is-active astro-ssh-client.service
+sudo systemctl enable --now codex-workspace
+sudo systemctl restart astro-ssh-client
 ```
+
+Archiv předchozích relací vytvoří správce jednorázově příkazem
+`node scripts/archive-sessions.mjs CESTA_K_DB CESTA_K_HISTORY_JSON` s nastaveným
+`WORKSPACE_PATH`. Uložení na serveru je v `/var/lib/astro-ssh-client/astro-ssh-client/history.json`,
+vlastník služby a režim 600. Archiv obsahuje texty zpráv a metadata k projektům.
+Původní relace jsou dostupné ke čtení, práci zahajuj v nové relaci Codexu.
 
 ## Webová konzole na Contabu
 
@@ -105,9 +85,7 @@ Pro přímé přihlášení nastav v `.env` také `GOOGLE_OWNER_EMAIL` na ověř
 adresu svého účtu a restartuj klienta. Na `/login` pak stačí vybrat tento
 účet. Lokálně může první účet propojit také uživatel přihlášený heslem
 přes **Propojit Google**.
-Soubor `google.json` vedle `workspace-access.txt` váže konzoli na jediný účet
-pomocí Google `sub`. Další přihlášení přes Google otevře AI relace a při chybějícím
-nebo prošlém přihlášení OpenCode nabídne kód k autorizaci ChatGPT.
+Soubor `google.json` vedle přístupu ke konzoli váže účet na trvalý identifikátor `sub`.
 
 Veřejné podpisové klíče pro izolovanou službu stahuje systemd. Z adresáře
 `deploy/contabo` nainstaluj jednotky a spusť časovač.
@@ -118,18 +96,6 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now astro-ssh-google.timer
 sudo systemctl start astro-ssh-google.service
 ```
-
-### Přihlášení OpenCode k ChatGPT
-
-Když Contabu chybí platné přihlášení k ChatGPT, stránka **AI relace** i detail chatu
-automaticky zobrazí kód. Při obnovení stránky se obnoví stejná čekající autorizace.
-Přihlášení lze spustit i tlačítkem **Přihlásit přes ChatGPT** nebo přímo u zprávy s chybou 401.
-Zobrazený kód zadej na stránce OpenAI, kterou otevře odkaz vedle kódu. Potvrď
-přihlášení a vrať se do konzole. Kód nikomu neposílej. Po úspěšném přihlášení
-zopakuj poslední neúspěšný prompt. OpenCode uloží vlastní přihlášení pod účtem
-služby na Contabu a obnovuje ho i po odpojení PC. Při zrušení oprávnění nebo
-odmítnutí obnovy účtem OpenAI je nutné autorizaci zopakovat. Přihlášení
-nemigruje historii relací mezi počítači.
 
 Brána používá samostatný HTTPS port kvůli oddělení od veřejných náhledů na téže
 doméně. HTTPS certifikát čte z adresáře Let's Encrypt pro `sorry-jako.eu`.
@@ -145,12 +111,5 @@ sudo install -m 0755 reload-certificate.sh /etc/letsencrypt/renewal-hooks/deploy
 sudo install -m 0644 ssh-client.html /opt/workspace-gateway/paths/ssh-client.html
 ```
 
-Nginx na portu 10443 přijímá jen požadavky na nakonfigurovanou doménu. Před
-předáním na lokální server ověřuje původ požadavku. Provoz OpenCode na portu
-4096 zůstává interní. Stávající SSH tunel lze používat i nadále.
-
-```sh
-ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:4321:127.0.0.21:4321 contabo
-```
-
-Otevři **http://127.0.0.1:4321**. Ctrl+C ukončí tunel. Aplikace dál běží na serveru.
+Brána předává požadavky pouze po přihlášení přes autorizovaný Google účet.
+Webové rozhraní a lokální socket Codexu nejsou přístupné z veřejné sítě přímo.

@@ -17,7 +17,7 @@ function MessageBody({value}:{value:string}){
 
 export const MessageCard=memo(function MessageCard({message}:{message:Message}){
   const info=message.info;
-  return <Surface style={{gap:8}}><Copy muted style={{fontWeight:'800',fontSize:13}}>{info.role==='user'?'Ty':`OpenCode${info.modelID?' · '+info.modelID:''}`}</Copy>
+  return <Surface style={{gap:8}}><Copy muted style={{fontWeight:'800',fontSize:13}}>{info.role==='user'?'Ty':`Codex${info.modelID?' · '+info.modelID:''}`}</Copy>
     {message.parts.map((part,i)=>{
       const id=text(part.id)||String(i);
       if(part.type==='text')return text(part.text)?<MessageBody key={id} value={text(part.text)}/>:null;
@@ -25,6 +25,6 @@ export const MessageCard=memo(function MessageCard({message}:{message:Message}){
       if(part.type==='tool'){const state=part.state as Record<string,unknown>|undefined;return <Expandable key={id} title={[text(part.tool)||'Nástroj',text(state?.status),text(state?.title)].filter(Boolean).join(' · ')} value={state}/>;}
       return <Expandable key={id} title={text(part.type)==='file'?`Příloha · ${text(part.filename)||text(part.mime)}`:text(part.type)||'Detail'} value={part}/>;
     })}
-    {Boolean(info.error)&&<Expandable title="Chyba OpenCode" value={info.error}/>}
+    {Boolean(info.error)&&<Expandable title="Chyba Codex" value={info.error}/>}
   </Surface>;
 });

@@ -1,17 +1,14 @@
-import WebSocket from "ws";
-import { createConnection } from "node:net";
+import { randomUUID } from "node:crypto";
+import { StringDecoder } from "node:string_decoder";
 import { WorkspaceError } from "../contracts";
-import { openCodeAddress, requestOpenCode } from "./connection";
 import { workspace } from "./workspace";
-import { config } from "./config";
-import { dirname } from "node:path";
+import { codex, updates, type Fields } from "./codex";
 
-type Pty = { id: string; cwd: string; title: string; status: string };
 type Listener = ReadableStreamDefaultController<Uint8Array>;
+
 interface Terminal {
-  pty: Pty;
-  directory: string;
-  socket: WebSocket;
+  id: string;
+  open: boolean;
   output: string;
   listeners: Set<Listener>;
 }
@@ -24,90 +21,74 @@ const unavailable = () =>
 
 async function connect(projectId: string): Promise<Terminal> {
   const project = await workspace.project(projectId);
-  const title = `Workspace web shell: ${project.relative}`;
-  const existing = (await requestOpenCode("/pty", project.directory)) as Pty[];
-  const pty =
-    existing.find(
-      (p) =>
-        p.cwd === project.directory &&
-        p.title === title &&
-        p.status === "running",
-    ) ??
-    ((await requestOpenCode("/pty", project.directory, "POST", {
-      cwd: project.directory,
-      title,
-      command: "/bin/sh",
-      args: [
-        "-c",
-        'exec /usr/bin/env -i HOME="$HOME" USER="$(id -un)" LOGNAME="$(id -un)" LANG=C.UTF-8 TERM=xterm-256color PATH="$1:$PATH" /bin/bash -l',
-        "workspace-shell",
-        config.host || config.executable === "opencode"
-          ? "/usr/local/bin"
-          : dirname(config.executable),
-      ],
-    })) as Pty);
-  if (!/^pty_[A-Za-z0-9_-]{1,120}$/.test(pty.id)) throw unavailable();
-  const path = `/pty/${pty.id}`;
-  const { url, auth, socketPath } = await openCodeAddress(
-    path + "/connect",
-    project.directory,
-  );
-  url.protocol = "ws:";
-  url.searchParams.set("cursor", "0");
-  const socket = new WebSocket(url, {
-    headers: { Authorization: auth },
-    ...(socketPath && { createConnection: () => createConnection(socketPath) }),
-    handshakeTimeout: 8000,
-    maxPayload: 1024 * 1024,
-  });
-  const terminal: Terminal = {
-    pty,
-    directory: project.directory,
-    socket,
+  const t: Terminal = {
+    id: "pty_" + randomUUID(),
+    open: true,
     output: "",
     listeners: new Set(),
   };
+  const decoder = new StringDecoder("utf8");
   const publish = (kind: string, value: string) => {
     const data = frame(kind, value);
-    for (const listener of terminal.listeners) {
+    for (const listener of t.listeners) {
       if ((listener.desiredSize ?? 0) <= 0) {
         listener.close();
-        terminal.listeners.delete(listener);
+        t.listeners.delete(listener);
       } else listener.enqueue(data);
     }
   };
-  socket.on("message", (raw) => {
-    const bytes = Buffer.isBuffer(raw)
-      ? raw
-      : Buffer.concat(
-          Array.isArray(raw) ? raw : [Buffer.from(raw as ArrayBuffer)],
-        );
-    if (bytes[0] === 0) return; // OpenCode cursor metadata frame.
-    const text = bytes.toString("utf8");
-    terminal.output = (terminal.output + text).slice(-131072);
+  const output = (params: Fields) => {
+    if (params.processId !== t.id) return;
+    const text = decoder.write(Buffer.from(params.deltaBase64, "base64"));
+    t.output = (t.output + text).slice(-131072);
     publish("output", text);
-  });
-  socket.on("error", () => {});
-  socket.once("close", () => {
+  };
+  const cleanup = () => {
+    t.open = false;
+    updates.off("command/exec/outputDelta", output);
     publish("disconnect", "Terminál byl odpojen.");
-    for (const listener of terminal.listeners) listener.close();
-    terminal.listeners.clear();
-    const active = terminals.get(projectId);
-    void active?.then(
-      (value) => {
-        if (value === terminal) terminals.delete(projectId);
+    for (const listener of t.listeners) listener.close();
+    t.listeners.clear();
+    void terminals.get(projectId)?.then(
+      (found) => {
+        if (found === t) terminals.delete(projectId);
       },
       () => {},
     );
-  });
-  await new Promise<void>((resolve, reject) => {
-    socket.once("open", resolve);
-    socket.once("error", () => reject(unavailable()));
-    socket.once("close", () => reject(unavailable()));
-  });
-  return terminal;
+  };
+  updates.on("command/exec/outputDelta", output);
+  // The owner-operated terminal is separate from the model's workspace sandbox.
+  const running = codex.call(
+    "command/exec",
+    {
+      processId: t.id,
+      command: ["/bin/bash", "-il"],
+      cwd: project.directory,
+      tty: true,
+      streamStdin: true,
+      streamStdoutStderr: true,
+      disableTimeout: true,
+      disableOutputCap: true,
+      size: { rows: 30, cols: 100 },
+      env: { TERM: "xterm-256color", LANG: "C.UTF-8" },
+      sandboxPolicy: { type: "dangerFullAccess" },
+    },
+    0,
+  );
+  void running.then(cleanup, cleanup);
+  await Promise.race([
+    running.then(
+      () => {
+        throw unavailable();
+      },
+      () => {
+        throw unavailable();
+      },
+    ),
+    new Promise((resolve) => setTimeout(resolve, 200)),
+  ]);
+  return t;
 }
-
 export function terminal(projectId: string) {
   if (!terminals.has(projectId)) {
     const pending = connect(projectId);
@@ -125,7 +106,7 @@ export async function streamTerminal(
   signal: AbortSignal,
 ) {
   const t = await terminals.get(projectId);
-  if (!t || id !== t.pty.id || t.socket.readyState !== WebSocket.OPEN)
+  if (!t || id !== t.id || !t.open)
     throw new WorkspaceError(409, "Připoj terminál znovu.");
   if (t.listeners.size >= 8)
     throw new WorkspaceError(
@@ -147,7 +128,7 @@ export async function streamTerminal(
             }
           }
         };
-        if (signal.aborted || t.socket.readyState !== WebSocket.OPEN) {
+        if (signal.aborted || !t.open) {
           controller.close();
           return;
         }
@@ -196,10 +177,10 @@ export async function terminalAction(
 ) {
   if (operation === "start") {
     const t = await terminal(projectId);
-    return { id: t.pty.id };
+    return { id: t.id };
   }
   const t = await terminals.get(projectId);
-  if (!t || data.id !== t.pty.id || t.socket.readyState !== WebSocket.OPEN)
+  if (!t || data.id !== t.id || !t.open)
     throw new WorkspaceError(409, "Připoj terminál znovu.");
   if (operation === "input") {
     if (
@@ -208,14 +189,11 @@ export async function terminalAction(
       data.input.length > 65536
     )
       throw new WorkspaceError(400, "Neplatný vstup terminálu.");
-    if (t.socket.bufferedAmount > 524288)
-      throw new WorkspaceError(429, "Terminál nestíhá zpracovávat vstup.");
-    const input = data.input;
-    await new Promise<void>((resolve, reject) =>
-      t.socket.send(input, (error) =>
-        error ? reject(unavailable()) : resolve(),
-      ),
-    );
+
+    await codex.call("command/exec/write", {
+      processId: t.id,
+      deltaBase64: Buffer.from(data.input).toString("base64"),
+    });
   } else if (operation === "resize") {
     const { rows, cols } = data;
     if (
@@ -229,12 +207,13 @@ export async function terminalAction(
       cols > 500
     )
       throw new WorkspaceError(400, "Neplatná velikost terminálu.");
-    await requestOpenCode(`/pty/${t.pty.id}`, t.directory, "PUT", {
+
+    await codex.call("command/exec/resize", {
+      processId: t.id,
       size: { rows, cols },
     });
   } else if (operation === "close") {
-    await requestOpenCode(`/pty/${t.pty.id}`, t.directory, "DELETE");
-    t.socket.close();
+    await codex.call("command/exec/terminate", { processId: t.id });
     terminals.delete(projectId);
   } else throw new WorkspaceError(404, "Operace neexistuje.");
   return { ok: true };

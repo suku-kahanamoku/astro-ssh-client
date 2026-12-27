@@ -16,15 +16,14 @@ import { join } from "node:path";
 import { discoverProjects } from "../src/modules/WorkspaceModule/contracts";
 import { workspaceConfig } from "../src/modules/WorkspaceModule/server/config";
 import { localProjects } from "../src/modules/WorkspaceModule/server/projects";
-import { serve } from "../src/modules/WorkspaceModule/server/opencode";
 
-test("the two paths select local OpenCode without a default SSH host", () => {
+test("the two paths select local Codex without a default SSH host", () => {
   const local = workspaceConfig({
     WORKSPACE_PATH: "~/Vývoj webů/",
-    OPENCODE_PATH: "/Apps/Open Code/bin/opencode",
+    CODEX_PATH: "/Apps/Codex CLI/bin/codex",
   });
   assert.equal(local.root, join(homedir(), "Vývoj webů"));
-  assert.equal(local.executable, "/Apps/Open Code/bin/opencode");
+  assert.equal(local.executable, "/Apps/Codex CLI/bin/codex");
   assert.equal(local.host, undefined);
   assert.equal(local.managed, false);
   assert.throws(
@@ -36,8 +35,8 @@ test("the two paths select local OpenCode without a default SSH host", () => {
     /WORKSPACE_PATH/,
   );
   assert.throws(
-    () => workspaceConfig({ OPENCODE_PATH: "./opencode --arg" }),
-    /OPENCODE_PATH/,
+    () => workspaceConfig({ CODEX_PATH: "./codex --arg" }),
+    /CODEX_PATH/,
   );
 });
 
@@ -55,7 +54,7 @@ test("SSH is opt-in and a managed server uses the server checkout", () => {
     WORKSPACE_ON_SERVER: "1",
     WORKSPACE_SSH_HOST: "ignored",
     WORKSPACE_PATH: "/srv/server",
-    OPENCODE_PATH: "/usr/bin/opencode",
+    CODEX_PATH: "/usr/bin/codex",
   });
   assert.equal(service.managed, true);
   assert.equal(service.host, undefined);
@@ -85,37 +84,6 @@ test("Git detection respects the configured workspace, unicode paths and linked 
   await assert.rejects(localProjects(join(tmp, "missing")), { code: "ENOENT" });
 });
 
-test("OpenCode starts in the selected workspace with private credentials and a separate binary path", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "OpenCode workspace "));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const executable = join(root, "fake opencode");
-  await writeFile(
-    executable,
-    [
-      "#!/bin/sh",
-      "set -eu",
-      'test "$PWD/fake opencode" = "$0"',
-      'test "$*" = "serve --hostname 127.0.0.1 --port 0"',
-      'test -n "$OPENCODE_SERVER_PASSWORD"',
-      'test "$OPENCODE_SERVER_USERNAME" = opencode',
-      'echo "opencode server listening on http://127.0.0.1:49672"',
-    ].join("\n"),
-    { mode: 0o700 },
-  );
-  let onClose!: () => void;
-  const closed = new Promise<void>((resolve) => {
-    onClose = resolve;
-  });
-  const result = await serve({ root, executable }, onClose);
-  assert.equal(result.base.origin, "http://127.0.0.1:49672");
-  assert.match(result.auth, /^Basic /);
-  await closed;
-  await assert.rejects(
-    serve({ root, executable: join(root, "missing") }, () => {}),
-    /OPENCODE_PATH/,
-  );
-});
-
 test("setup writes only machine paths and preserves an existing .env", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "ssh-client checkout "));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -130,11 +98,8 @@ test("setup writes only machine paths and preserves an existing .env", async (t)
   assert.equal(first.status, 0, first.stderr);
   assert.equal((await stat(file)).mode & 0o777, 0o600);
   const env = parseEnv(await readFile(file, "utf8"));
-  assert.deepEqual(Object.keys(env).sort(), [
-    "OPENCODE_PATH",
-    "WORKSPACE_PATH",
-  ]);
-  assert.equal(env.OPENCODE_PATH, process.execPath);
+  assert.deepEqual(Object.keys(env).sort(), ["CODEX_PATH", "WORKSPACE_PATH"]);
+  assert.equal(env.CODEX_PATH, process.execPath);
   assert.equal(env.WORKSPACE_PATH, dir);
   await writeFile(file, "WORKSPACE_PATH=/somewhere");
   assert.notEqual(invoke().status, 0);

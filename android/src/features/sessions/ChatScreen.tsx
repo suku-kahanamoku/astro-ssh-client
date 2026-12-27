@@ -31,7 +31,7 @@ export function ChatScreen({id,project,submitted}:{id:string;project:string;subm
       renderItem={({item})=><MessageCard message={item}/>} ItemSeparatorComponent={()=> <View style={styles.listGap}/>}
       onScroll={({nativeEvent})=>{bottom.current=nativeEvent.contentSize.height-nativeEvent.contentOffset.y-nativeEvent.layoutMeasurement.height<110;}} scrollEventThrottle={200}
       onContentSizeChange={()=>{if(bottom.current&&count)list.current?.scrollToEnd({animated:false});}}
-      ListHeaderComponent={<View style={{marginBottom:12}}><Heading title={detail.data?.session.title??'Detail relace'} eyebrow="OpenCode" subtitle={detail.data?.session.directory}/>
+      ListHeaderComponent={<View style={{marginBottom:12}}><Heading title={detail.data?.session.title??'Detail relace'} eyebrow="Codex" subtitle={detail.data?.session.directory}/>
         {!!detail.data&&<StatusBadge value={status}/>}<StatePanel loading={detail.isPending} error={detail.error} retry={()=>void detail.refetch()}/>
         {!detail.isPending&&!detail.error&&!count&&<Notice>Relace zatím neobsahuje žádné zprávy.</Notice>}
         {submitted==='unconfirmed'&&<Notice error>Doručení prvního promptu nebylo potvrzené. Zkontroluj historii před opakováním.</Notice>}

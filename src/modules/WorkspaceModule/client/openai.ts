@@ -9,6 +9,18 @@ export function mountOpenAI() {
   const message = element("openai-status");
   let timer: number | undefined;
   let active: string | undefined;
+  const cancel = element<HTMLButtonElement>("openai-cancel");
+  cancel.addEventListener("click", async () => {
+    cancel.disabled = true;
+    try {
+      await api("openai/cancel", {});
+      finish("Přihlášení bylo zrušeno.");
+    } catch (error) {
+      showError("openai-error", error);
+    } finally {
+      cancel.disabled = false;
+    }
+  });
 
   function finish(text: string) {
     active = undefined;
@@ -29,7 +41,8 @@ export function mountOpenAI() {
         return;
       }
       if (state === "connected") {
-        finish("ChatGPT je připojený. Pošli zprávu znovu.");
+        finish("Codex je přihlášený přes ChatGPT. Můžeš poslat zprávu.");
+        start.textContent = "Znovu přihlásit Codex";
         if (location.hash === "#openai")
           history.replaceState(null, "", location.pathname + location.search);
         return;
@@ -44,7 +57,7 @@ export function mountOpenAI() {
   start.addEventListener("click", async () => {
     start.disabled = true;
     showError("openai-error");
-    message.textContent = "Žádám OpenCode o jednorázový kód…";
+    message.textContent = "Žádám Codex o jednorázový kód…";
     try {
       const result = await api<{ id: string; code: string; url: string }>(
         "openai/start",
@@ -73,6 +86,18 @@ export function mountOpenAI() {
     location.hash === "#openai";
   sessionStorage.removeItem("connect-chatgpt");
   if (requested || panel.dataset.connect === "yes") connect();
+  else
+    void api<{ state: string; plan?: string }>("openai/status", {})
+      .then((s) => {
+        if (start.disabled) return;
+        if (s.state === "connected") {
+          message.textContent =
+            "Codex · ChatGPT připojeno" + (s.plan ? " · " + s.plan : "");
+          start.textContent = "Znovu přihlásit Codex";
+        } else if (s.state === "waiting") connect();
+        else message.textContent = "Codex čeká na přihlášení k ChatGPT.";
+      })
+      .catch((e) => showError("openai-error", e));
   window.addEventListener("pageshow", (e) => {
     if (e.persisted && active) {
       finish("");

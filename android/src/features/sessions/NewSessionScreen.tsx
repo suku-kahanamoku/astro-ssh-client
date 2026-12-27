@@ -15,7 +15,7 @@ export function NewSessionScreen(){
   return <Page><KeyboardAvoidingView style={styles.page} behavior="height"><FlatList data={projects.data??[]} keyExtractor={p=>p.id} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
     ItemSeparatorComponent={()=> <View style={styles.listGap}/>}
     ListHeaderComponent={<View style={{gap:10,marginBottom:14}}><Heading title="Nová relace" subtitle="Vyber jeden projekt a zadej první prompt."/><Copy style={{fontWeight:'700'}}>Projekt: {projects.data?.find(p=>p.id===selected)?.relative??'zatím nevybraný'}</Copy>
-      <Field label="První prompt" value={prompt} onChangeText={setPrompt} multiline maxLength={100000} placeholder="Co má OpenCode udělat?" style={{minHeight:100,textAlignVertical:'top'}}/>
+      <Field label="První prompt" value={prompt} onChangeText={setPrompt} multiline maxLength={100000} placeholder="Co má Codex udělat?" style={{minHeight:100,textAlignVertical:'top'}}/>
       {start.error&&<Notice error>{start.error.message}</Notice>}
       <Action label="Spustit relaci" disabled={!selected||!prompt.trim()} busy={start.isPending} onPress={()=>start.mutate()}/></View>}
     ListEmptyComponent={<StatePanel loading={projects.isPending} error={projects.error} empty="Nebyly nalezeny projekty." retry={()=>void projects.refetch()}/>}

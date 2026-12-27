@@ -22,9 +22,9 @@ export function workspaceConfig(env: NodeJS.ProcessEnv) {
   if (!root)
     throw new Error("WORKSPACE_PATH nemůže být kořen souborového systému.");
 
-  const executable = expandHome(env.OPENCODE_PATH || "opencode");
-  if (executable !== "opencode" && !isAbsolute(executable))
-    throw new Error("OPENCODE_PATH musí být absolutní cesta nebo opencode.");
+  const executable = expandHome(env.CODEX_PATH || "codex");
+  if (executable !== "codex" && !isAbsolute(executable))
+    throw new Error("CODEX_PATH musí být absolutní cesta nebo codex.");
   return { root, executable, host, managed };
 }
 
