@@ -41,10 +41,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       const link = body.method === "link";
       if (
         link &&
-        (session(cookies, request)?.method !== "password" ||
-          typeof body.clientId !== "string")
+        (typeof body.clientId !== "string" ||
+          (session(cookies, request)?.method !== "password" &&
+            !checkPassword(body.username, body.password)))
       )
-        throw new WorkspaceError(403, "Nejdřív se přihlas heslem.");
+        throw new WorkspaceError(
+          403,
+          "Pro propojení ověř jméno a heslo konzole.",
+        );
       await googleLogin(
         body.credential,
         consumeChallenge(cookies, request),

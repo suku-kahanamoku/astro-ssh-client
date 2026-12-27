@@ -104,8 +104,10 @@ posílat Basic hlavičku přímo na API.
 
 V [Google Cloud](https://console.cloud.google.com/auth/clients) přidej do **Authorized
 JavaScript origins** webového klienta `https://sorry-jako.eu:10443` (lokálně
-`http://localhost:4321`). Přihlas se heslem, klikni na **Propojit Google**, vlož
-veřejné Client ID a vyber účet. Předvyplnění umožňuje `GOOGLE_CLIENT_ID` v .env.
+`http://localhost:4321`). Nastav veřejné ID webového klienta v `GOOGLE_CLIENT_ID`
+v `.env` nebo ho po přihlášení heslem ulož přes **Propojit Google**.
+Na `/login` klikni na **Přihlásit se přes Google** a vyber účet. Při prvním
+propojení potvrď přihlašovací údaje konzole na stejné stránce.
 Soubor `google.json` vedle `workspace-access.txt` váže konzoli na jediný účet
 pomocí Google `sub`. Další přihlášení přes Google otevře AI relace a při chybějícím
 nebo prošlém přihlášení OpenCode nabídne kód k autorizaci ChatGPT.

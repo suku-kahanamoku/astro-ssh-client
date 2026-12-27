@@ -4,7 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateKeyPair, SignJWT, createLocalJWKSet, exportJWK } from "jose";
-import type { AstroCookies } from "astro";
+import type { AstroCookies, APIContext } from "astro";
+import { POST } from "../src/pages/api/login";
+import { linkedAccount } from "../src/modules/WorkspaceModule/server/google";
 import {
   issueChallenge,
   consumeChallenge,
@@ -87,6 +89,35 @@ test("Authentication uses existing credentials and never registers a public Goog
   assert.equal(checkPassword(username + ":", ""), false);
   assert.equal(checkPassword(username, password + "x"), false);
   await assert.rejects(googleLogin("untrusted", "nonce"), { status: 403 });
+  const cookies = jar();
+  issueChallenge(cookies, request);
+  const connect = (password: string) =>
+    POST({
+      cookies,
+      request: new Request("http://localhost:4321/api/login", {
+        method: "POST",
+        headers: {
+          "user-agent": "test",
+          origin: "http://localhost:4321",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          method: "link",
+          username,
+          password,
+          clientId: "12345-abcdef.apps.googleusercontent.com",
+          credential: "untrusted",
+        }),
+      }),
+    } as APIContext);
+  const rejected = await connect(password + "wrong");
+  assert.equal(rejected.status, 403);
+  assert.match((await rejected.json()).error, /heslo/);
+  const invalidGoogle = await connect(password);
+  assert.equal(invalidGoogle.status, 403);
+  assert.equal(consumeChallenge(cookies, request), undefined);
+  assert.equal(linkedAccount(), undefined);
+  assert.equal(session(cookies, request), undefined);
 });
 test("Google verifies the issuer, audience, freshness, subject and nonce before linking", async () => {
   const { privateKey, publicKey } = await generateKeyPair("RS256");

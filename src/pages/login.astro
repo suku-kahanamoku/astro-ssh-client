@@ -20,8 +20,9 @@ const link =
   !account;
 if (current && !link) return Astro.redirect("/ai", 303);
 const clientId = account?.clientId ?? configuredClient();
-const nonce =
-  link || account ? issueChallenge(Astro.cookies, Astro.request) : undefined;
+const nonce = clientId
+  ? issueChallenge(Astro.cookies, Astro.request)
+  : undefined;
 ---
 
 <!doctype html>
@@ -71,7 +72,7 @@ const nonce =
             <div
               id="google"
               data-client={clientId}
-              data-link={link ? "yes" : "no"}
+              data-link={account ? "no" : link ? "yes" : "confirm"}
               data-nonce={nonce}
               class="mt-4"
             />
@@ -85,7 +86,15 @@ const nonce =
             </a>
           ) : (
             <>
-              {account && <div class="divider">nebo heslem</div>}
+              {nonce && (
+                <div id="login-divider" class="divider">
+                  nebo heslem
+                </div>
+              )}
+              <p id="confirm-link" class="mb-4 text-sm" role="status" hidden>
+                Při prvním propojení potvrď jméno a heslo konzole. Vybraný účet
+                Google získá přístup ke všem projektům i terminálu.
+              </p>
               <form id="password-login" method="post" class="grid gap-4">
                 <label class="grid gap-1.5">
                   Uživatelské jméno
@@ -112,7 +121,17 @@ const nonce =
                   Přihlásit se
                 </button>
               </form>
-              {!account && (
+              {nonce && !account && (
+                <a
+                  id="cancel-link"
+                  class="btn btn-ghost mt-3"
+                  href="/login"
+                  hidden
+                >
+                  Vybrat jiný účet
+                </a>
+              )}
+              {!clientId && (
                 <p class="mt-4 text-sm">
                   Po přihlášení heslem můžeš propojit účet Google.
                 </p>
