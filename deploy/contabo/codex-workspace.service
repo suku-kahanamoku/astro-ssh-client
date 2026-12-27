@@ -8,6 +8,8 @@ Type=simple
 User=ubuntu
 Group=ubuntu
 WorkingDirectory=/home/workspace
+AppArmorProfile=codex-workspace
+Environment=TMPDIR=/run/codex-workspace XDG_RUNTIME_DIR=/run/codex-workspace
 Environment=HOME=/home/ubuntu CODEX_HOME=/home/ubuntu/.codex
 Environment=PATH=/home/workspace/astro/astro-ssh-client/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 RuntimeDirectory=codex-workspace

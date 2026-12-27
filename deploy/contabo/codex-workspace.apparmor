@@ -1,0 +1,8 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# The private Codex service needs its own user namespace to start its
+# workspace-write sandbox on Ubuntu 24.04. Only systemd assigns this profile.
+profile codex-workspace flags=(unconfined) {
+  userns,
+}
