@@ -64,6 +64,30 @@ test("Cancellation clears the device code and revokes the outstanding login in C
   });
   const grant = await login.begin();
   await login.cancel();
-  assert.deepEqual(calls, ["account/login/start", "account/login/cancel"]);
+  assert.deepEqual(calls, [
+    "account/read",
+    "account/login/start",
+    "account/login/cancel",
+  ]);
   await assert.rejects(login.status(grant.id), { status: 410 });
+});
+
+test("account/read recovers a successful first device grant after a lost completion notification", async () => {
+  let ready = false;
+  const login = createCodexLogin(async (method) =>
+    method === "account/read"
+      ? { account: ready ? { type: "chatgpt" } : null }
+      : fake,
+  );
+  const { id } = await login.begin();
+  assert.equal((await login.status(id)).state, "waiting");
+  ready = true;
+  assert.equal((await login.status(id)).state, "connected");
+});
+test("an existing account cannot confirm a replacement login", async () => {
+  const login = createCodexLogin(async (method) =>
+    method === "account/read" ? { account: { type: "chatgpt" } } : fake,
+  );
+  const { id } = await login.begin();
+  assert.equal((await login.status(id)).state, "waiting");
 });

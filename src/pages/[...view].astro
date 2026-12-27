@@ -44,7 +44,12 @@ const descriptions = {
 ---
 
 <WorkspaceLayout title={heading} section={section ? "/" + section : "/"}>
-  <div id="workspace-view" data-view={view} data-id={id}>
+  <div
+    id="workspace-view"
+    data-view={view}
+    data-id={id}
+    data-managed={config.managed ? "yes" : "no"}
+  >
     {
       (view === "session" || view === "project") && (
         <a
@@ -65,6 +70,13 @@ const descriptions = {
         view === "ai" && (
           <a class="btn btn-primary" href="#new-session">
             Nová relace
+          </a>
+        )
+      }
+      {
+        config.managed && view === "projects" && (
+          <a class="btn btn-primary" href="/projects/workspace">
+            Terminál Contaba
           </a>
         )
       }
@@ -134,7 +146,7 @@ const descriptions = {
               class="btn btn-outline btn-sm"
               id="openai-start"
             >
-              Přihlásit přes ChatGPT
+              Přihlásit Codex přes ChatGPT
             </button>
             <span id="openai-status" role="status">
               Ověřuji účet Codexu…
@@ -165,17 +177,17 @@ const descriptions = {
             </div>
           </div>
           <p class="text-sm mt-2">
-            Přihlášení platí i po zavření prohlížeče. Pokud OpenAI vyžaduje
-            povolení kódu zařízení, zapni ho v{" "}
+            Přístup zůstane uložený na Contabu. Pokud se při potvrzení zobrazí
+            výzva „Enable device code sign-in“, otevři{" "}
             <a
               class="link"
               href="https://chatgpt.com/#settings/Security"
               target="_blank"
               rel="noopener noreferrer"
             >
-              zabezpečení ChatGPT
+              ChatGPT → Nastavení → Zabezpečení
             </a>
-            .
+            , povol přihlášení kódem zařízení a pak potvrď kód zde zobrazený.
           </p>
           <p id="openai-error" class="form-error" role="alert" hidden />
         </section>

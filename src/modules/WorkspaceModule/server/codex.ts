@@ -199,7 +199,9 @@ export class CodexClient {
     });
   }
   private async initialize() {
-    const wire = transport(this.receive, this.disconnect);
+    const wire = transport(this.receive, () => {
+      if (this.wire === wire) this.disconnect();
+    });
     this.wire = wire;
     try {
       await wire.ready;

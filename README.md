@@ -29,6 +29,7 @@ s tunelem použij `HOST=::1` a adresu http://[::1]:4321.
 Vyber projekt a pošli první prompt. Codex ukládá vlákna na stroji, kde běží CLI.
 Web umí načíst historii, pokračovat v relaci, přerušit běžící tah, zobrazit změny
 a žádosti o souhlas. Uzavření karty nezastaví serverovou práci.
+Pro práci napříč projekty vyber **Contabo · celý workspace**. V sekci Projekty najdeš také **Terminál Contaba**. Výchozí adresář pro obě akce je kořen projektů.
 Každá nová relace používá `workspace-write` a `on-request`. Rozšíření oprávnění
 potvrzuje vlastník konzole. Terminál má oprávnění systémového uživatele a běží
 nezávisle na dostupnosti ChatGPT.

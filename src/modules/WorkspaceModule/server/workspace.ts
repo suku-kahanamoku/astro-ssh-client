@@ -196,8 +196,8 @@ export function createWorkspace(
 ) {
   const historical: Project = {
     id: "workspace",
-    name: "Workspace",
-    relative: "Workspace",
+    name: config.managed ? "Správa serveru" : "Workspace",
+    relative: config.managed ? "Contabo · celý workspace" : "Workspace",
     directory: root,
   };
   const attached = new Set<string>();
@@ -232,7 +232,8 @@ export function createWorkspace(
     });
   }
   async function project(id: unknown, allowRoot = false) {
-    if (allowRoot && id === historical.id) return historical;
+    if ((allowRoot || config.managed) && id === historical.id)
+      return historical;
     const item = (await inventory()).find((p) => p.id === id);
     if (!item) throw new WorkspaceError(404, "Projekt nebyl nalezen.");
     return item;

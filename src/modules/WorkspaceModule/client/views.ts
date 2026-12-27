@@ -202,12 +202,20 @@ export async function startView() {
           const selected = select.value;
           select.replaceChildren(
             new Option("Vyber projekt", ""),
+            ...(element("workspace-view").dataset.managed === "yes"
+              ? [new Option("Contabo · celý workspace", "workspace")]
+              : []),
             ...projects.map((p) => new Option(p.relative, p.id)),
           );
           element<HTMLButtonElement>("new-session-form").querySelector(
             "button",
-          )!.disabled = !projects.length;
-          if (projects.some((p) => p.id === selected)) select.value = selected;
+          )!.disabled = select.options.length < 2;
+          if (
+            Array.from(select.options).some(
+              (option) => option.value === selected,
+            )
+          )
+            select.value = selected;
           projectSnapshot = snapshot;
         }
       }

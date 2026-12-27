@@ -9,6 +9,7 @@ export function createCodexLogin(
   rpc: (method: string, params: Fields) => Promise<any>,
 ) {
   let current: Login | undefined;
+  let replacing = false;
   let starting: Promise<Grant> | undefined;
   const pending = () =>
     current?.state === "waiting" && current.expires > Date.now();
@@ -17,6 +18,8 @@ export function createCodexLogin(
       await rpc("account/login/cancel", { loginId: current.id }).catch(
         () => {},
       );
+    const previous = await rpc("account/read", { refreshToken: false });
+    replacing = Boolean(previous.account);
     const result = await rpc("account/login/start", {
       type: "chatgptDeviceCode",
     });
@@ -60,8 +63,13 @@ export function createCodexLogin(
     async status(id?: unknown) {
       if (id !== undefined && (!current || current.id !== id))
         throw new WorkspaceError(410, "Přihlášení už není aktivní.");
-      if (pending()) return { state: "waiting" };
       const { account } = await rpc("account/read", { refreshToken: false });
+      if (pending() && (replacing || account?.type !== "chatgpt"))
+        return { state: "waiting" };
+      if (pending() && account?.type === "chatgpt" && current) {
+        current.state = "connected";
+        current.code = "";
+      }
       if (account?.type === "chatgpt")
         return { state: "connected", plan: account.planType };
       return { state: current ? "failed" : "signedOut" };
