@@ -1,7 +1,7 @@
 name: astro-ssh-client-web
 services:
   https:
-    image: nginx:1.28-alpine
+    build: .
     container_name: astro-ssh-client-web
     restart: unless-stopped
     network_mode: host
@@ -11,7 +11,6 @@ services:
     cap_drop: [ALL]
     cap_add: [CHOWN, SETUID, SETGID]
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - /etc/letsencrypt/live/sorry-jako.eu:/etc/letsencrypt/live/sorry-jako.eu:ro
       - /etc/letsencrypt/archive/sorry-jako.eu:/etc/letsencrypt/archive/sorry-jako.eu:ro
     tmpfs:

@@ -103,6 +103,7 @@ Po aktualizaci čistého checkoutu přes Git a ověření aplikace spusť na Con
 ```sh
 cd /home/workspace/astro/astro-ssh-client/deploy/contabo
 sudo docker compose config --quiet
+sudo docker compose build https
 sudo docker compose run --rm --no-deps https nginx -t
 sudo docker compose up -d --force-recreate
 sudo install -m 0755 reload-certificate.sh /etc/letsencrypt/renewal-hooks/deploy/astro-ssh-client
