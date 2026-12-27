@@ -78,10 +78,14 @@ function table<T>(
       .find((a) => a.href === focused)
       ?.focus({ preventScroll: true });
 }
-function sessionsTable(id: string, values: SessionRow[]) {
+function sessionsTable(
+  id: string,
+  values: SessionRow[],
+  refresh: () => Promise<void>,
+) {
   table(
     element(id),
-    ["Relace", "Projekt", "Stav", "Aktualizováno"],
+    ["Relace", "Projekt", "Stav", "Aktualizováno", "Akce"],
     values,
     (s) => {
       const name = node("span", undefined, "row-name");
@@ -94,7 +98,42 @@ function sessionsTable(id: string, values: SessionRow[]) {
         spinner.setAttribute("aria-hidden", "true");
         name.append(spinner);
       }
-      name.append(document.createTextNode(s.title || "Relace bez názvu"));
+      const title = s.title || "Relace bez názvu";
+      name.append(document.createTextNode(title));
+      const remove = node(
+        "button",
+        "Smazat",
+        "btn btn-sm btn-ghost text-error delete-session",
+      );
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Smazat relaci " + title);
+      remove.addEventListener("click", async () => {
+        const warning = s.id.startsWith("ses_")
+          ? "Smazání je nevratné."
+          : "Smažou se i podřízené relace. Smazání je nevratné.";
+        if (
+          !window.confirm(
+            `Smazat relaci „${title}“ v projektu ${s.projectName}?\n${warning}`,
+          )
+        )
+          return;
+        remove.disabled = true;
+        try {
+          await api(
+            `sessions/${encodeURIComponent(s.id)}/delete?project=${encodeURIComponent(s.projectId)}`,
+            {},
+          );
+          await refresh();
+        } catch (error) {
+          window.alert(
+            error instanceof Error
+              ? error.message
+              : "Relaci se nepodařilo smazat.",
+          );
+        } finally {
+          remove.disabled = false;
+        }
+      });
       return [
         name,
         node("code", s.projectName),
@@ -104,6 +143,7 @@ function sessionsTable(id: string, values: SessionRow[]) {
           `badge ${s.status === "idle" ? "badge-outline" : "badge-info"}`,
         ),
         node("span", s.time?.updated ? date.format(s.time.updated) : "—"),
+        remove,
       ];
     },
     sessionLink,
@@ -193,10 +233,10 @@ export async function startView() {
         element("running-count").textContent = String(active.length);
         element("finished-count").textContent = String(done.length);
         element("project-count").textContent = String(projects.length);
-        sessionsTable("running-list", active);
-        sessionsTable("finished-list", done);
+        sessionsTable("running-list", active, refresh);
+        sessionsTable("finished-list", done, refresh);
       } else {
-        sessionsTable("session-list", sessions);
+        sessionsTable("session-list", sessions, refresh);
         const snapshot = JSON.stringify(projects.map((p) => p.id));
         if (snapshot !== projectSnapshot) {
           const selected = select.value;

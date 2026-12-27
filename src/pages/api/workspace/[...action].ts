@@ -71,6 +71,7 @@ export const ALL: APIRoute = async ({ request, params, url }) => {
       if (resource === "sessions" && id) {
         if (operation === "prompt")
           await workspace.prompt(id, project, body.prompt);
+        else if (operation === "delete") await workspace.remove(id, project);
         else if (operation === "abort") await workspace.abort(id, project);
         else if (
           operation === "permission" &&

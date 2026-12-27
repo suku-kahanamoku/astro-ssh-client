@@ -59,6 +59,7 @@ export function createClient({origin,username,password}:Credentials) {
     detail:(id:string,project:string,signal?:AbortSignal,before?:string)=>request<Detail>(session(id,project)+`&limit=40${before?'&before='+e(before):''}`,undefined,signal),
     create:(body:{projectId:string;prompt:string})=>request<{id:string;projectId:string;unconfirmed?:boolean}>('sessions',body),
     prompt:(id:string,project:string,prompt:string)=>request(session(id,project,'prompt'),{prompt}),
+    deleteSession:(id:string,project:string)=>request(session(id,project,'delete'),{}),
     abort:(id:string,project:string)=>request(session(id,project,'abort'),{}),
     permission:(id:string,project:string,requestId:string,reply:'once'|'always'|'reject')=>request(session(id,project,'permission'),{requestId,reply}),
     question:(id:string,project:string,requestId:string,answers:string[][]|null)=>request(session(id,project,'question'),answers?{requestId,answers}:{requestId,reject:true}),

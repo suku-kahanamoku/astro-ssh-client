@@ -130,6 +130,13 @@
   min-width: 36rem;
   width: 100%;
 }
+.workspace-table:has(.delete-session) tr > :last-child {
+  position: sticky;
+  right: 0;
+  width: 1%;
+  text-align: right;
+  background: var(--color-base-100);
+}
 .workspace-table tbody tr {
   cursor: pointer;
 }

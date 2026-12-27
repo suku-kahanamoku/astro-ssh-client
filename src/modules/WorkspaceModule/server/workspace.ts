@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, normalize } from "node:path";
 
 import {
@@ -23,21 +24,6 @@ const under = (cwd: string, base: string) =>
 const missing = () =>
   new WorkspaceError(404, "Relace nepatří do vybraného projektu.");
 type History = { session: Session; messages: ChatMessage[] };
-let archive: History[] | undefined;
-function history() {
-  if (!archive) {
-    try {
-      archive = JSON.parse(
-        readFileSync(join(stateDirectory(), "history.json"), "utf8"),
-      ) as History[];
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      archive = [];
-    }
-  }
-  return archive;
-}
-
 export function asSession(thread: Fields): Session {
   return {
     id: thread.id,
@@ -192,8 +178,20 @@ export function createWorkspace(
   call: Rpc,
   inventory: () => Promise<Project[]>,
   root = config.root,
-  archives: () => History[] = history,
+  historyFile = join(stateDirectory(), "history.json"),
 ) {
+  let archive: History[] | undefined;
+  function archives(): History[] {
+    if (!archive) {
+      try {
+        archive = JSON.parse(readFileSync(historyFile, "utf8")) as History[];
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        archive = [];
+      }
+    }
+    return archive;
+  }
   const historical: Project = {
     id: "workspace",
     name: config.managed ? "Správa serveru" : "Workspace",
@@ -210,6 +208,13 @@ export function createWorkspace(
     plans.delete(event.threadId);
   };
   if (call === rpc) {
+    updates.on("thread/deleted", (e) => {
+      changes(e);
+      attached.delete(e.threadId);
+      for (const [key, request] of codex.approvals)
+        if (request.params.threadId === e.threadId) codex.approvals.delete(key);
+      updates.emit("change");
+    });
     updates.on("turn/started", (e) => {
       changes(e);
       active.set(e.threadId, e.turn.id);
@@ -316,6 +321,26 @@ export function createWorkspace(
         return { id, projectId: p.id, unconfirmed: true };
       }
       return { id, projectId: p.id };
+    },
+    async remove(id: string, projectId: unknown) {
+      const { entry } = await owned(id, projectId);
+      if (!entry) {
+        await call("thread/delete", { threadId: id });
+        return;
+      }
+      const remaining = archives().filter((item) => item !== entry);
+      const temp = historyFile + "." + randomUUID();
+      try {
+        writeFileSync(temp, JSON.stringify(remaining), {
+          mode: 0o600,
+          flag: "wx",
+        });
+        renameSync(temp, historyFile);
+      } finally {
+        rmSync(temp, { force: true });
+      }
+      archive = remaining;
+      updates.emit("change");
     },
     async detail(
       id: string,

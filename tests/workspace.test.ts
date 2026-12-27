@@ -1,4 +1,7 @@
 import test from "node:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   discoverProjects,
@@ -111,7 +114,6 @@ test("Codex creates a native session and delivers the first turn only to the sel
     },
     async () => [repo],
     root,
-    () => [],
   );
   await assert.rejects(app.create("other", "Stav"), { status: 404 });
   assert.deepEqual(await app.create(repo.id, " Stav "), {
@@ -128,12 +130,15 @@ test("Codex does not load or resume a thread owned by a different project", asyn
     },
     async () => [repo],
     root,
-    () => [],
   );
+  await assert.rejects(app.remove(id, repo.id), { status: 404 });
   await assert.rejects(app.prompt(id, repo.id, "Úkol"), { status: 404 });
   await assert.rejects(app.detail(id, repo.id), { status: 404 });
 });
-test("Codex lists and resumes stored threads and reads the old archive without starting it", async () => {
+test("Codex lists and resumes stored threads and reads the old archive without starting it", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "workspace-history-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "history.json");
   const calls: string[] = [];
   const archived = {
     session: {
@@ -144,6 +149,15 @@ test("Codex lists and resumes stored threads and reads the old archive without s
     },
     messages: [],
   };
+  const other = {
+    ...archived,
+    session: {
+      ...archived.session,
+      id: "ses_other",
+      directory: root + "-copy",
+    },
+  };
+  writeFileSync(file, JSON.stringify([archived, other]));
   const app = createWorkspace(
     async (method) => {
       calls.push(method);
@@ -163,7 +177,7 @@ test("Codex lists and resumes stored threads and reads the old archive without s
     },
     async () => [repo],
     root,
-    () => [archived],
+    file,
   );
   assert.deepEqual(
     (await app.sessions()).map((s) => s.id),
@@ -173,6 +187,12 @@ test("Codex lists and resumes stored threads and reads the old archive without s
   await assert.rejects(app.prompt(archived.session.id, repo.id, "prompt"), {
     status: 409,
   });
+  await assert.rejects(app.remove(other.session.id, repo.id), { status: 404 });
+  await app.remove(archived.session.id, repo.id);
+  await assert.rejects(app.detail(archived.session.id, repo.id), {
+    status: 404,
+  });
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), [other]);
   await app.prompt(id, repo.id, "prompt");
   assert.deepEqual(calls, [
     "thread/list",
@@ -220,9 +240,28 @@ test("Codex checks authorization before creating a thread, and does not retry an
     },
     async () => [repo],
     root,
-    () => [],
   );
   await assert.rejects(app.create(repo.id, "test"), { status: 401 });
   logged = true;
   assert.equal((await app.create(repo.id, "test")).unconfirmed, true);
+});
+
+test("deleting an idle or running session targets only its verified Codex thread", async () => {
+  for (const type of ["idle", "active"]) {
+    const calls: string[] = [];
+    const app = createWorkspace(
+      async (method, params) => {
+        calls.push(method);
+        assert.equal(params?.threadId, id);
+        if (method === "thread/read")
+          return { thread: { ...thread, status: { type } } };
+        assert.deepEqual(params, { threadId: id });
+        return {};
+      },
+      async () => [repo],
+      root,
+    );
+    await app.remove(id, repo.id);
+    assert.deepEqual(calls, ["thread/read", "thread/delete"]);
+  }
 });
