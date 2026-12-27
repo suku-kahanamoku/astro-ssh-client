@@ -1,0 +1,23 @@
+[Unit]
+Description=Codex CLI for Astro SSH Client (private local socket)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/workspace
+Environment=HOME=/home/ubuntu CODEX_HOME=/home/ubuntu/.codex
+Environment=PATH=/home/workspace/astro/astro-ssh-client/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RuntimeDirectory=codex-workspace
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/home/workspace/astro/astro-ssh-client/node_modules/.bin/codex app-server --listen unix:///run/codex-workspace/app.sock
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target
