@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { generateKeyPair, SignJWT, createLocalJWKSet, exportJWK } from "jose";
 import type { AstroCookies, APIContext } from "astro";
 import { POST } from "../src/pages/api/login";
-import { linkedAccount } from "../src/modules/WorkspaceModule/server/google";
 import {
   issueChallenge,
   consumeChallenge,
@@ -15,6 +14,8 @@ import {
   logout,
 } from "../src/modules/WorkspaceModule/server/sessions";
 import {
+  authorizeGoogle,
+  linkedAccount,
   verifyGoogle,
   googleLogin,
 } from "../src/modules/WorkspaceModule/server/google";
@@ -91,29 +92,23 @@ test("Authentication uses existing credentials and never registers a public Goog
   await assert.rejects(googleLogin("untrusted", "nonce"), { status: 403 });
   const cookies = jar();
   issueChallenge(cookies, request);
-  const connect = (password: string) =>
-    POST({
-      cookies,
-      request: new Request("http://localhost:4321/api/login", {
-        method: "POST",
-        headers: {
-          "user-agent": "test",
-          origin: "http://localhost:4321",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          method: "link",
-          username,
-          password,
-          clientId: "12345-abcdef.apps.googleusercontent.com",
-          credential: "untrusted",
-        }),
+  const invalidGoogle = await POST({
+    cookies,
+    request: new Request("http://localhost:4321/api/login", {
+      method: "POST",
+      headers: {
+        "user-agent": "test",
+        origin: "http://localhost:4321",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        method: "google",
+        email: "owner@example.org",
+        passwordSession: true,
+        credential: "untrusted",
       }),
-    } as APIContext);
-  const rejected = await connect(password + "wrong");
-  assert.equal(rejected.status, 403);
-  assert.match((await rejected.json()).error, /heslo/);
-  const invalidGoogle = await connect(password);
+    }),
+  } as APIContext);
   assert.equal(invalidGoogle.status, 403);
   assert.equal(consumeChallenge(cookies, request), undefined);
   assert.equal(linkedAccount(), undefined);
@@ -131,6 +126,7 @@ test("Google verifies the issuer, audience, freshness, subject and nonce before 
       sub: "owner",
       nonce: "challenge",
       email_verified: true,
+      email: "Owner@Example.org",
       ...claims,
     })
       .setIssuedAt()
@@ -139,7 +135,33 @@ test("Google verifies the issuer, audience, freshness, subject and nonce before 
       .sign(privateKey);
   const verify = async (claims: Record<string, unknown>) =>
     verifyGoogle(await issue(claims), "test-client", "challenge", keys);
-  assert.equal(await verify({}), "owner");
+  const verified = await verify({});
+  const email = "owner@example.org";
+  assert.deepEqual(verified, { sub: "owner", email });
+  authorizeGoogle(verified, undefined, email, false);
+  authorizeGoogle(verified, { sub: "owner" }, email, false);
+  authorizeGoogle(verified, { sub: "owner" }, "", false);
+  authorizeGoogle(verified, undefined, "", true);
+  assert.throws(() => authorizeGoogle(verified, undefined, "", false), {
+    status: 403,
+  });
+  for (const claims of [
+    { email: "visitor@example.org" },
+    { email: undefined },
+  ]) {
+    const foreign = await verify(claims);
+    assert.throws(() => authorizeGoogle(foreign, undefined, email, false), {
+      status: 403,
+    });
+    assert.throws(() => authorizeGoogle(foreign, undefined, email, true), {
+      status: 403,
+    });
+  }
+  const different = await verify({ sub: "replacement" });
+  assert.throws(
+    () => authorizeGoogle(different, { sub: "owner" }, email, false),
+    { status: 403 },
+  );
   for (const bad of [
     { iss: "https://example.net" },
     { aud: "other-client" },

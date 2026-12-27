@@ -30,16 +30,13 @@ async function authenticate(body: Record<string, string>) {
 }
 
 const form = element<HTMLFormElement>("password-login");
-let pendingLink: { clientId: string; credential: string } | undefined;
 form?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const button = form.querySelector("button")!;
   button.disabled = true;
   const data = new FormData(form);
   await authenticate({
-    ...(pendingLink
-      ? { method: "link", ...pendingLink }
-      : { method: "password" }),
+    method: "password",
     username: String(data.get("username")),
     password: String(data.get("password")),
   });
@@ -91,24 +88,8 @@ function googleButton(clientId: string) {
     id.initialize({
       client_id: clientId,
       nonce: slot.dataset.nonce!,
-      callback: ({ credential }) => {
-        if (slot.dataset.link === "confirm") {
-          pendingLink = { clientId, credential };
-          slot.hidden = true;
-          element("login-divider").hidden = true;
-          element("confirm-link").hidden = false;
-          element("cancel-link").hidden = false;
-          showError("error");
-          form.querySelector("button")!.textContent = "Propojit a přihlásit se";
-          form.querySelector("input")!.focus();
-          return;
-        }
-        void authenticate({
-          method: slot.dataset.link === "yes" ? "link" : "google",
-          clientId,
-          credential,
-        });
-      },
+      callback: ({ credential }) =>
+        void authenticate({ method: "google", credential }),
     });
     id.renderButton(slot, {
       type: "standard",

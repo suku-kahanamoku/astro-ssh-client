@@ -5,6 +5,7 @@ import ThemeInit from "../modules/UIModule/components/ThemeInit.astro";
 import { readCredentials } from "../modules/WorkspaceModule/server/access";
 import {
   configuredClient,
+  ownerEmail,
   linkedAccount,
 } from "../modules/WorkspaceModule/server/google";
 import {
@@ -20,9 +21,10 @@ const link =
   !account;
 if (current && !link) return Astro.redirect("/ai", 303);
 const clientId = account?.clientId ?? configuredClient();
-const nonce = clientId
-  ? issueChallenge(Astro.cookies, Astro.request)
-  : undefined;
+const nonce =
+  clientId && (account || ownerEmail() || link)
+    ? issueChallenge(Astro.cookies, Astro.request)
+    : undefined;
 ---
 
 <!doctype html>
@@ -72,7 +74,6 @@ const nonce = clientId
             <div
               id="google"
               data-client={clientId}
-              data-link={account ? "no" : link ? "yes" : "confirm"}
               data-nonce={nonce}
               class="mt-4"
             />
@@ -91,10 +92,6 @@ const nonce = clientId
                   nebo heslem
                 </div>
               )}
-              <p id="confirm-link" class="mb-4 text-sm" role="status" hidden>
-                Při prvním propojení potvrď jméno a heslo konzole. Vybraný účet
-                Google získá přístup ke všem projektům i terminálu.
-              </p>
               <form id="password-login" method="post" class="grid gap-4">
                 <label class="grid gap-1.5">
                   Uživatelské jméno
@@ -121,17 +118,7 @@ const nonce = clientId
                   Přihlásit se
                 </button>
               </form>
-              {nonce && !account && (
-                <a
-                  id="cancel-link"
-                  class="btn btn-ghost mt-3"
-                  href="/login"
-                  hidden
-                >
-                  Vybrat jiný účet
-                </a>
-              )}
-              {!clientId && (
+              {!nonce && (
                 <p class="mt-4 text-sm">
                   Po přihlášení heslem můžeš propojit účet Google.
                 </p>

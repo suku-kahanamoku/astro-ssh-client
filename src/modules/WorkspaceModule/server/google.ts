@@ -56,6 +56,10 @@ export function configureClient(clientId: unknown) {
   writeFileSync(clientFile(), clientId, { flag: "wx", mode: 0o600 });
 }
 
+export function ownerEmail() {
+  return process.env.GOOGLE_OWNER_EMAIL?.trim().toLowerCase() || "";
+}
+
 function keys() {
   if (!config.managed) return remote;
   // The console service has loopback-only networking. A timer refreshes public Google keys.
@@ -88,45 +92,65 @@ export async function verifyGoogle(
     payload.email_verified !== true
   )
     throw new Error("Neplatná identita.");
-  return payload.sub;
+  return {
+    sub: payload.sub,
+    email:
+      typeof payload.email === "string"
+        ? payload.email.trim().toLowerCase()
+        : "",
+  };
 }
 
 export async function googleLogin(
   credential: unknown,
   nonce: string | undefined,
-  setupClient?: unknown,
+  passwordSession = false,
 ) {
   const account = linkedAccount();
   const clientId = account?.clientId ?? configuredClient();
+  const owner = ownerEmail();
 
   if (
     !nonce ||
     typeof credential !== "string" ||
     credential.length > 8192 ||
     !validClient(clientId) ||
-    (account && setupClient !== undefined) ||
-    (!account && clientId !== setupClient)
+    (!account && !owner && !passwordSession)
   )
     throw new WorkspaceError(403, "Otevři přihlášení znovu a ověř účet.");
-  let sub;
+  let identity;
   try {
-    sub = await verifyGoogle(credential, clientId, nonce);
+    identity = await verifyGoogle(credential, clientId, nonce);
   } catch {
     throw new WorkspaceError(
       403,
       "Google přihlášení se nepodařilo ověřit. Zkus to znovu.",
     );
   }
-  if (account) {
-    if (account.sub !== sub)
-      throw new WorkspaceError(
-        403,
-        "Tento účet Google nemá přístup ke konzoli.",
-      );
-  } else {
-    writeFileSync(identityFile(), JSON.stringify({ clientId, sub }), {
-      mode: 0o600,
-      flag: "wx",
-    });
+  authorizeGoogle(identity, account, owner, passwordSession);
+  if (!account) {
+    writeFileSync(
+      identityFile(),
+      JSON.stringify({ clientId, sub: identity.sub }),
+      {
+        mode: 0o600,
+        flag: "wx",
+      },
+    );
   }
+}
+
+export function authorizeGoogle(
+  identity: { sub: string; email: string },
+  account: { sub: string } | undefined,
+  owner: string,
+  passwordSession: boolean,
+) {
+  // Only an explicitly trusted email can bootstrap the first login. Pin Google's
+  // stable subject thereafter, even if the same address is later reassigned.
+  const allowed = account
+    ? account.sub === identity.sub
+    : Boolean(owner) || passwordSession;
+  if (!allowed || (owner && identity.email !== owner))
+    throw new WorkspaceError(403, "Tento účet Google nemá přístup ke konzoli.");
 }

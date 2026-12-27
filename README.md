@@ -106,8 +106,10 @@ V [Google Cloud](https://console.cloud.google.com/auth/clients) přidej do **Aut
 JavaScript origins** webového klienta `https://sorry-jako.eu:10443` (lokálně
 `http://localhost:4321`). Nastav veřejné ID webového klienta v `GOOGLE_CLIENT_ID`
 v `.env` nebo ho po přihlášení heslem ulož přes **Propojit Google**.
-Na `/login` klikni na **Přihlásit se přes Google** a vyber účet. Při prvním
-propojení potvrď přihlašovací údaje konzole na stejné stránce.
+Pro přímé přihlášení nastav v `.env` také `GOOGLE_OWNER_EMAIL` na ověřenou
+adresu svého účtu a restartuj klienta. Na `/login` pak stačí vybrat tento
+účet. Když adresa chybí, první účet může propojit jen uživatel přihlášený heslem
+přes **Propojit Google**.
 Soubor `google.json` vedle `workspace-access.txt` váže konzoli na jediný účet
 pomocí Google `sub`. Další přihlášení přes Google otevře AI relace a při chybějícím
 nebo prošlém přihlášení OpenCode nabídne kód k autorizaci ChatGPT.

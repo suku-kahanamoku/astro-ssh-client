@@ -37,22 +37,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (!checkPassword(body.username, body.password))
         throw new WorkspaceError(401, "Nesprávné jméno nebo heslo.");
       login(cookies, request, "password");
-    } else if (body.method === "google" || body.method === "link") {
-      const link = body.method === "link";
-      if (
-        link &&
-        (typeof body.clientId !== "string" ||
-          (session(cookies, request)?.method !== "password" &&
-            !checkPassword(body.username, body.password)))
-      )
-        throw new WorkspaceError(
-          403,
-          "Pro propojení ověř jméno a heslo konzole.",
-        );
+    } else if (body.method === "google") {
       await googleLogin(
         body.credential,
         consumeChallenge(cookies, request),
-        link ? body.clientId : undefined,
+        session(cookies, request)?.method === "password",
       );
       login(cookies, request, "google");
     } else throw new WorkspaceError(400, "Neplatný způsob přihlášení.");
