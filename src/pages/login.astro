@@ -12,15 +12,33 @@ import {
   session,
   issueChallenge,
 } from "../modules/WorkspaceModule/server/sessions";
-readCredentials();
+import { config } from "../modules/WorkspaceModule/server/config";
+import gateway from "../modules/WorkspaceModule/client/gateway.html?raw";
+if (!config.managed) readCredentials();
 const current = session(Astro.cookies, Astro.request);
 const account = linkedAccount();
 const link =
+  !config.managed &&
   Astro.url.searchParams.has("link") &&
   current?.method === "password" &&
   !account;
 if (current && !link) return Astro.redirect("/ai", 303);
 const clientId = account?.clientId ?? configuredClient();
+// The public gateway must work while all console scripts and styles are locked.
+if (config.managed) {
+  if (!clientId || !ownerEmail())
+    return new Response(
+      "Přihlášení Google vyžaduje nastavení vlastníka konzole.",
+      { status: 503 },
+    );
+  const challenge = issueChallenge(Astro.cookies, Astro.request);
+  return new Response(
+    gateway.replace("__CLIENT__", clientId).replace("__NONCE__", challenge),
+    {
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    },
+  );
+}
 const nonce =
   clientId && (account || ownerEmail() || link)
     ? issueChallenge(Astro.cookies, Astro.request)

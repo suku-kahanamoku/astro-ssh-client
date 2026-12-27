@@ -6,6 +6,7 @@ import {
   json,
   apiError,
 } from "../../modules/WorkspaceModule/server/http";
+import { config } from "../../modules/WorkspaceModule/server/config";
 import { checkPassword } from "../../modules/WorkspaceModule/server/access";
 import {
   configureClient,
@@ -27,6 +28,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       logout(cookies);
       return json({ ok: true });
     }
+    if (config.managed && body.method !== "google")
+      throw new WorkspaceError(403, "Na serveru se přihlas přes Google.");
     if (body.method === "configure") {
       if (session(cookies, request)?.method !== "password")
         throw new WorkspaceError(403, "Nejdřív se přihlas heslem.");

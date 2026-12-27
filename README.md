@@ -87,28 +87,23 @@ sudo systemctl is-active astro-ssh-client.service
 
 ## Webová konzole na Contabu
 
-Otevři **[Astro SSH Client](https://sorry-jako.eu:10443/ai)** a přihlas se údaji
-webové konzole. Odkaz z `/dev/astro-ssh-client/` vede na stejnou konzoli.
-Přihlášení platí také pro API, živé události a terminál. Počáteční přihlašovací
-údaje si může správce zobrazit na důvěryhodném počítači příkazem:
+Otevři **[Astro SSH Client](https://sorry-jako.eu:10443/ai)** a vyber povolený účet
+Google. Odkaz z `/dev/astro-ssh-client/` vede na stejnou konzoli.
 
-```sh
-ssh contabo 'cat /var/lib/astro-ssh-client/astro-ssh-client/workspace-access.txt'
-```
-
-### Přihlášení do konzole
-
-Formulář na `/login` používá údaje z `workspace-access.txt`. Webová relace platí
-12 hodin, zaniká při odhlášení nebo restartu klienta. Mobilní aplikace může dál
-posílat Basic hlavičku přímo na API.
+Na Contabu Nginx pomocí `auth_request` kontroluje relaci Google před každým
+požadavkem včetně API a statických souborů. Veřejné jsou pouze `GET /login`
+a `POST /api/login`. Na serveru nastav `GOOGLE_OWNER_EMAIL` ve vlastním `.env`
+a webové Client ID v `GOOGLE_CLIENT_ID` nebo použij již nastavené ID ve stavovém
+adresáři. Relace trvá 12 hodin a zaniká při odhlášení nebo restartu klienta.
+Heslo z `workspace-access.txt` a Basic pro mobilní API fungují pouze v lokálním režimu.
 
 V [Google Cloud](https://console.cloud.google.com/auth/clients) přidej do **Authorized
 JavaScript origins** webového klienta `https://sorry-jako.eu:10443` (lokálně
 `http://localhost:4321`). Nastav veřejné ID webového klienta v `GOOGLE_CLIENT_ID`
-v `.env` nebo ho po přihlášení heslem ulož přes **Propojit Google**.
+v `.env` nebo ho lokálně po přihlášení heslem ulož přes **Propojit Google**.
 Pro přímé přihlášení nastav v `.env` také `GOOGLE_OWNER_EMAIL` na ověřenou
 adresu svého účtu a restartuj klienta. Na `/login` pak stačí vybrat tento
-účet. Když adresa chybí, první účet může propojit jen uživatel přihlášený heslem
+účet. Lokálně může první účet propojit také uživatel přihlášený heslem
 přes **Propojit Google**.
 Soubor `google.json` vedle `workspace-access.txt` váže konzoli na jediný účet
 pomocí Google `sub`. Další přihlášení přes Google otevře AI relace a při chybějícím

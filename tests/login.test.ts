@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateKeyPair, SignJWT, createLocalJWKSet, exportJWK } from "jose";
 import type { AstroCookies, APIContext } from "astro";
+import { GET as gate } from "../src/pages/api/gate";
+import { config } from "../src/modules/WorkspaceModule/server/config";
 import { POST } from "../src/pages/api/login";
 import {
   issueChallenge,
@@ -64,6 +66,39 @@ test("Browser login rotates sessions, binds the browser and invalidates cookies 
   logout(cookies);
   assert.equal(session(current, request), undefined);
   assert.equal(session(cookies, request), undefined);
+});
+test("The managed gateway requires a Google session for every request", async (t) => {
+  const before = config.managed;
+  config.managed = true;
+  t.after(() => {
+    config.managed = before;
+  });
+  const cookies = jar();
+  const status = async (req: Request = request) =>
+    (await gate({ cookies, request: req } as APIContext)).status;
+  const attempt = async (method: string) =>
+    POST({
+      cookies,
+      request: new Request("http://localhost:4321/api/login", {
+        method: "POST",
+        headers: {
+          origin: "http://localhost:4321",
+          "content-type": "application/json",
+          "user-agent": "test",
+        },
+        body: JSON.stringify({ method }),
+      }),
+    } as APIContext);
+  assert.equal(await status(), 401);
+  for (const method of ["password", "configure"])
+    assert.equal((await attempt(method)).status, 403);
+  login(cookies, request, "password");
+  assert.equal(await status(), 401);
+  login(cookies, request, "google");
+  assert.equal(await status(), 204);
+  assert.equal(await status(new Request(request.url)), 401);
+  assert.equal((await attempt("logout")).status, 200);
+  assert.equal(await status(), 401);
 });
 test("A Google challenge is single-use and bound to the browser", () => {
   const cookies = jar();

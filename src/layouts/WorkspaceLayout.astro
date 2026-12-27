@@ -3,8 +3,9 @@ import "../styles/global.css";
 import "../modules/WorkspaceModule/workspace.css";
 import ThemeInit from "../modules/UIModule/components/ThemeInit.astro";
 import ThemeToggle from "../modules/UIModule/components/ThemeToggle.astro";
+import { config } from "../modules/WorkspaceModule/server/config";
 import { linkedAccount } from "../modules/WorkspaceModule/server/google";
-const linked = linkedAccount();
+const linked = config.managed || linkedAccount();
 interface Props {
   title: string;
   section: string;

@@ -28,7 +28,12 @@ function peer(request: Request) {
 export function session(cookies: AstroCookies, request: Request) {
   const key = cookies.get(cookie)?.value;
   const value = key && sessions.get(key);
-  if (value && value.expires > Date.now() && value.peer === peer(request))
+  if (
+    value &&
+    (!config.managed || value.method === "google") &&
+    value.expires > Date.now() &&
+    value.peer === peer(request)
+  )
     return value;
 }
 export function logout(cookies: AstroCookies) {

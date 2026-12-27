@@ -1,4 +1,5 @@
 import { defineMiddleware } from "astro:middleware";
+import { config } from "./modules/WorkspaceModule/server/config";
 import { checkAccess } from "./modules/WorkspaceModule/server/access";
 import { session } from "./modules/WorkspaceModule/server/sessions";
 
@@ -15,6 +16,7 @@ export const onRequest = defineMiddleware(
     const path = url.pathname;
     const api = path.startsWith("/api/");
     const native =
+      !config.managed &&
       path.startsWith("/api/workspace/") &&
       !request.headers.has("sec-fetch-site") &&
       checkAccess(request.headers.get("authorization"));

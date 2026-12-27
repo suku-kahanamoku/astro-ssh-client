@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Přihlášení · Astro SSH Client</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font:
+          16px system-ui,
+          sans-serif;
+        background: light-dark(#f5f6fa, #11141a);
+        color: light-dark(#19202c, #eef1f7);
+      }
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+        margin: 0;
+      }
+      main {
+        box-sizing: border-box;
+        width: min(24rem, 100% - 2rem);
+        padding: 2rem 1.5rem;
+        border: 1px solid light-dark(#dce1ea, #343945);
+        border-radius: 1rem;
+        background: light-dark(white, #1b1f28);
+      }
+      small {
+        font-weight: 650;
+        letter-spacing: 0.08em;
+      }
+      h1 {
+        font-size: 1.55rem;
+        margin: 0.6rem 0 1.6rem;
+      }
+      #error {
+        color: light-dark(#a62920, #ffada2);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>Astro SSH Client</small>
+      <h1>Přihlášení do konzole</h1>
+      <div id="google" data-client="__CLIENT__" data-nonce="__NONCE__"></div>
+      <p id="error" role="alert" hidden></p>
+      <a id="retry" href="/login" hidden>Zkusit znovu</a>
+      <noscript>Přihlášení přes Google vyžaduje JavaScript.</noscript>
+    </main>
+    <script>
+      const slot = document.getElementById("google");
+      function failed(message) {
+        const error = document.getElementById("error");
+        error.textContent = message;
+        error.hidden = false;
+        document.getElementById("retry").hidden = false;
+      }
+      async function signIn({ credential }) {
+        try {
+          const response = await fetch("/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ method: "google", credential }),
+            redirect: "error",
+            signal: AbortSignal.timeout(15000),
+          });
+          const result = await response.json();
+          if (!response.ok)
+            return failed(result.error || "Přihlášení se nezdařilo.");
+          if (result.connect) {
+            sessionStorage.setItem("connect-chatgpt", "yes");
+            location.replace("/ai#openai");
+            return;
+          }
+          const next = new URLSearchParams(location.search).get("next") || "";
+          location.replace(
+            /^\/(?:$|(?:ai|projects)(?:[/?]|$))/.test(next) &&
+              !next.includes("\\")
+              ? next
+              : "/ai",
+          );
+        } catch {
+          failed("Přihlášení se nezdařilo. Zkus to znovu.");
+        }
+      }
+      function initGoogle() {
+        const id = window.google.accounts.id;
+        id.initialize({
+          client_id: slot.dataset.client,
+          nonce: slot.dataset.nonce,
+          callback: signIn,
+        });
+        id.renderButton(slot, {
+          type: "standard",
+          theme: "outline",
+          size: "large",
+          locale: "cs",
+          width: Math.min(slot.clientWidth, 360),
+        });
+      }
+    </script>
+    <script
+      src="https://accounts.google.com/gsi/client"
+      onload="initGoogle()"
+      onerror="failed('Google se nepodařilo načíst.')"
+      async
+    ></script>
+  </body>
+</html>

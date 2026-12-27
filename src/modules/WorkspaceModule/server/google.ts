@@ -115,6 +115,7 @@ export async function googleLogin(
     typeof credential !== "string" ||
     credential.length > 8192 ||
     !validClient(clientId) ||
+    (config.managed && !owner) ||
     (!account && !owner && !passwordSession)
   )
     throw new WorkspaceError(403, "Otevři přihlášení znovu a ověř účet.");
