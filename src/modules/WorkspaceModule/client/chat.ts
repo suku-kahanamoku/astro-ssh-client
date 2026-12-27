@@ -100,9 +100,12 @@ function messageRow(message: ChatMessage) {
         text(record(record(info.error).data).message),
       )
     ) {
-      const login = node("a", "Obnovit přihlášení k ChatGPT", "link");
-      login.href = "#openai";
-      login.onclick = () => element("openai-start").focus();
+      const login = node("button", "Obnovit přihlášení k ChatGPT", "link");
+      login.type = "button";
+      login.onclick = () => {
+        element("openai-start").click();
+        element("openai").scrollIntoView({ block: "center" });
+      };
       article.append(node("p", "Přihlášení k OpenAI vypršelo."), login);
     }
     article.append(details("Chyba OpenCode", info.error));

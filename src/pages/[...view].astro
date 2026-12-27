@@ -1,5 +1,6 @@
 ---
 import { config } from "../modules/WorkspaceModule/server/config";
+import { needsChatGPT } from "../modules/WorkspaceModule/server/openai";
 import WorkspaceLayout from "../layouts/WorkspaceLayout.astro";
 const parts = (Astro.params.view ?? "").split("/").filter(Boolean);
 const [section, id] = parts;
@@ -122,7 +123,11 @@ const descriptions = {
 
     {
       config.managed && (view === "ai" || view === "session") && (
-        <section id="openai" class="workspace-card">
+        <section
+          id="openai"
+          class="workspace-card"
+          data-connect={needsChatGPT() ? "yes" : "no"}
+        >
           <div class="workspace-form-actions">
             <button
               type="button"
@@ -138,7 +143,7 @@ const descriptions = {
           <div id="openai-grant" hidden>
             <p>
               Zadej tento jednorázový kód jen na stránce OpenAI a potvrď
-              připojení Contaba. Tuto kartu nech otevřenou.
+              připojení Contaba. Po potvrzení se vrať do této karty.
             </p>
             <div class="workspace-form-actions">
               <code class="text-xl font-bold select-all" id="openai-code" />

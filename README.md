@@ -121,7 +121,9 @@ sudo systemctl start astro-ssh-google.service
 
 ### Přihlášení OpenCode k ChatGPT
 
-Na stránce **AI relace** nebo v detailu chatu klikni na **Přihlásit přes ChatGPT**.
+Když Contabu chybí platné přihlášení k ChatGPT, stránka **AI relace** i detail chatu
+automaticky zobrazí kód. Při obnovení stránky se obnoví stejná čekající autorizace.
+Přihlášení lze spustit i tlačítkem **Přihlásit přes ChatGPT** nebo přímo u zprávy s chybou 401.
 Zobrazený kód zadej na stránce OpenAI, kterou otevře odkaz vedle kódu. Potvrď
 přihlášení a vrať se do konzole. Kód nikomu neposílej. Po úspěšném přihlášení
 zopakuj poslední neúspěšný prompt. OpenCode uloží vlastní přihlášení pod účtem

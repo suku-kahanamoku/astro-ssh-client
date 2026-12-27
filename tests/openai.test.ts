@@ -29,8 +29,10 @@ test("only OpenCode receives the callback and secrets, with a single pending hea
     return callback.promise;
   });
   const start = login.begin();
-  await assert.rejects(login.begin(), { status: 409 });
+  const concurrent = login.begin();
   const challenge = await start;
+  assert.deepEqual(await concurrent, challenge);
+  assert.deepEqual(await login.begin(), challenge);
   assert.deepEqual(challenge, {
     code: "TEST-ONLY",
     url: grant.url,
