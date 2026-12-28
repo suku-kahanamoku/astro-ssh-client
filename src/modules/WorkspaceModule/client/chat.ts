@@ -1,4 +1,5 @@
 import { mountPromptOptions } from "./prompt-options";
+import { cancelVoiceInput, mountVoiceInput } from "./voice-input";
 import MarkdownIt from "markdown-it";
 import type {
   ChatMessage,
@@ -154,6 +155,7 @@ export function mountChat(id: string, project: string, observe: Watch) {
   const submit = element<HTMLButtonElement>("send-prompt");
   const queue = element<HTMLButtonElement>("queue-prompt");
   const steer = element<HTMLButtonElement>("steer-prompt");
+  const syncVoice = mountVoiceInput(prompt);
   let rendered = "",
     loaded = false,
     active = false,
@@ -176,6 +178,7 @@ export function mountChat(id: string, project: string, observe: Watch) {
   }
   function sync() {
     prompt.disabled = !loaded;
+    syncVoice();
     const hasDraft = Boolean(prompt.value.trim());
     const canQueue = active || pendingPrompts > 0;
     submit.hidden = canQueue && hasDraft;
@@ -284,9 +287,11 @@ export function mountChat(id: string, project: string, observe: Watch) {
         if (q.custom !== false) {
           const label = node("label", "Vlastní odpověď");
           other = node("input", undefined, "input input-sm");
+          other.id = `answer-${String(question.id)}-${index}-custom`;
+          label.htmlFor = other.id;
           other.maxLength = 4000;
-          label.append(other);
-          field.append(label);
+          field.append(label, other);
+          mountVoiceInput(other);
         }
         fields.push(() => {
           const custom = other?.value.trim();
@@ -300,12 +305,13 @@ export function mountChat(id: string, project: string, observe: Watch) {
         box.append(field);
       }
       box.append(
-        button("Odeslat odpovědi", () =>
-          action("question", {
+        button("Odeslat odpovědi", () => {
+          cancelVoiceInput(box);
+          return action("question", {
             requestId: question.id,
             answers: fields.map((f) => f()),
-          }),
-        ),
+          });
+        }),
         button("Odmítnout", () =>
           action("question", { requestId: question.id, reject: true }),
         ),
@@ -317,6 +323,7 @@ export function mountChat(id: string, project: string, observe: Watch) {
       list.append(details("Plán a úkoly", data.todos));
       nodes.push(list);
     }
+    cancelVoiceInput(area);
     area.replaceChildren(...nodes);
   }
   let actionSnapshot = "";
@@ -417,6 +424,7 @@ export function mountChat(id: string, project: string, observe: Watch) {
       return;
     const expectedTurnId = activeTurnId;
     if (mode === "steer" && (!active || !expectedTurnId)) return;
+    cancelVoiceInput(form);
     sending = true;
     sync();
     showError("prompt-error");

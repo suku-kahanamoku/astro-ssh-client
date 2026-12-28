@@ -30,6 +30,13 @@ export function mountOpenAI() {
     start.disabled = false;
   }
 
+  const connected = () => {
+    panel.hidden = true;
+    finish("");
+    if (location.hash === "#openai")
+      history.replaceState(null, "", location.pathname + location.search);
+  };
+
   async function check(id: string) {
     try {
       const { state } = await api<{
@@ -40,13 +47,7 @@ export function mountOpenAI() {
         timer = window.setTimeout(() => void check(id), 3000);
         return;
       }
-      if (state === "connected") {
-        finish("Codex je přihlášený přes ChatGPT. Můžeš poslat zprávu.");
-        start.textContent = "Znovu přihlásit Codex";
-        if (location.hash === "#openai")
-          history.replaceState(null, "", location.pathname + location.search);
-        return;
-      }
+      if (state === "connected") return connected();
       finish("Přihlášení nebylo potvrzeno. Zkus to znovu.");
     } catch (e) {
       finish("");
@@ -55,6 +56,7 @@ export function mountOpenAI() {
   }
 
   start.addEventListener("click", async () => {
+    panel.hidden = false;
     start.disabled = true;
     showError("openai-error");
     message.textContent = "Žádám Codex o jednorázový kód…";
@@ -80,31 +82,27 @@ export function mountOpenAI() {
   }
   // The account may have been linked in another tab while the user was on OpenAI.
   // A bookmark or a restored page must never start a replacement login.
-  async function restore() {
+  const restore = async () => {
     try {
-      const s = await api<{ state: string; plan?: string }>(
-        "openai/status",
-        {},
-      );
+      const { state } = await api<{ state: string }>("openai/status", {});
       if (start.disabled) return;
-      if (s.state === "connected") {
-        message.textContent =
-          "Codex · ChatGPT připojeno" + (s.plan ? " · " + s.plan : "");
-        start.textContent = "Znovu přihlásit Codex";
-        if (location.hash === "#openai")
-          history.replaceState(null, "", location.pathname + location.search);
-      } else if (s.state === "waiting" || s.state === "signedOut") connect();
+      if (state === "connected") return connected();
+      panel.hidden = false;
+      if (state === "waiting" || state === "signedOut") connect();
       else message.textContent = "Přihlášení nebylo potvrzeno. Spusť ho znovu.";
     } catch (error) {
+      panel.hidden = false;
+      finish("");
       showError("openai-error", error);
     }
-  }
+  };
   window.addEventListener("hashchange", () => {
     if (location.hash === "#openai") void restore();
   });
   void restore();
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) {
+      panel.hidden = true;
       finish("");
       void restore();
     }

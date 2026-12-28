@@ -1,5 +1,6 @@
 import { mountPromptOptions } from "./prompt-options";
 import { projectActions, projectChangeCount } from "./project-actions";
+import { cancelVoiceInput, mountVoiceInput } from "./voice-input";
 import { mountOpenAI } from "./openai";
 import type { Project, ProjectWithChanges, SessionRow } from "../contracts";
 import { api, element, node, showError } from "./api";
@@ -217,6 +218,7 @@ function observe(update: () => Promise<void>) {
 
 export async function startView() {
   mountOpenAI();
+  window.addEventListener("pagehide", () => cancelVoiceInput(), { once: true });
   const { view, id, managed } = element("workspace-view").dataset as {
     view: View;
     id?: string;
@@ -269,9 +271,8 @@ export async function startView() {
               : []),
             ...projects.map((p) => new Option(p.relative, p.id)),
           );
-          element<HTMLButtonElement>("new-session-form").querySelector(
-            "button",
-          )!.disabled = select.options.length < 2;
+          element<HTMLButtonElement>("start-session").disabled =
+            select.options.length < 2;
           if (
             Array.from(select.options).some(
               (option) => option.value === selected,
@@ -284,12 +285,15 @@ export async function startView() {
     });
     if (view === "ai") {
       const promptOptions = mountPromptOptions();
+      const prompt = element<HTMLTextAreaElement>("first-prompt");
+      mountVoiceInput(prompt);
       element<HTMLFormElement>("new-session-form").addEventListener(
         "submit",
         async (e) => {
           e.preventDefault();
           const form = e.currentTarget as HTMLFormElement;
-          const btn = form.querySelector("button")!;
+          const btn = element<HTMLButtonElement>("start-session");
+          cancelVoiceInput(form);
           btn.disabled = true;
           btn.textContent = "Spouštím…";
           showError("new-session-error");
@@ -303,7 +307,7 @@ export async function startView() {
             }>("sessions", {
               ...options,
               projectId: select.value,
-              prompt: element<HTMLTextAreaElement>("first-prompt").value,
+              prompt: prompt.value,
             });
             redirected = true;
             location.assign(

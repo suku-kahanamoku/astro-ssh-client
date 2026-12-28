@@ -135,7 +135,7 @@ const descriptions = {
 
     {
       (view === "ai" || view === "session" || view === "dashboard") && (
-        <section id="openai" class="workspace-card">
+        <section id="openai" class="workspace-card" hidden>
           <div class="workspace-form-actions">
             <button
               type="button"
@@ -211,7 +211,12 @@ const descriptions = {
                 placeholder="Co má Codex v projektu udělat?"
               />
               <PromptOptions />
-              <button class="btn btn-primary" type="submit" disabled>
+              <button
+                id="start-session"
+                class="btn btn-primary"
+                type="submit"
+                disabled
+              >
                 Spustit relaci
               </button>
               <p

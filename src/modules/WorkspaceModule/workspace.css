@@ -197,6 +197,39 @@
   min-height: 5rem;
   resize: vertical;
 }
+.workspace-voice-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.4rem;
+}
+.workspace-voice-field > :is(input, textarea) {
+  grid-area: 1 / 1;
+  width: 100%;
+  padding-right: 3.25rem;
+}
+.workspace-voice-field > button.btn {
+  grid-area: 1 / 1;
+  place-self: end;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  margin: 0 0.75rem 0.5rem 0;
+  z-index: 1;
+  border-radius: 50%;
+}
+.workspace-voice-field > input + button.btn {
+  align-self: center;
+  margin: 0 0.25rem 0 0;
+}
+.workspace-voice-field svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.workspace-voice-status {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+}
 .form-error {
   color: var(--theme-error, var(--color-error-content));
 }
