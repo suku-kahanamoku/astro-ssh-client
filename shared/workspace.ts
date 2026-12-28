@@ -19,6 +19,7 @@ export interface SessionRow extends Session {
   status: "busy" | "retry" | "idle";
 }
 export interface ChatMessage {
+  revision?: string;
   info: {
     id: string;
     role: string;
@@ -76,4 +77,15 @@ export interface Detail {
   promptSettings?: PromptSettings;
   activeTurnId?: string;
   queue: QueuedPromptRow[];
+}
+
+export interface SessionPage {
+  rows: SessionRow[];
+  total: number;
+  offset: number;
+}
+export interface WorkspaceStats {
+  running: number;
+  idle: number;
+  projects: number;
 }

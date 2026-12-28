@@ -48,3 +48,15 @@ test("Bounded history preserves user, steer and final answer order with a look-b
     ["u99", "s99", "turn99"],
   );
 });
+
+test("Web and Android keep the entire previous window when a turn shifts the latest 40 messages", () => {
+  const batch = (start: number) =>
+    Array.from({ length: 40 }, (_, i) => message(String(i + start)));
+  const old = { messages: [...batch(1), ...batch(41)], nextCursor: null };
+  const page = mergeLatest(old, { messages: batch(43), nextCursor: "43" });
+  assert.deepEqual(
+    page.messages.map((message) => message.info.id),
+    Array.from({ length: 82 }, (_, i) => String(i + 1)),
+  );
+  assert.equal(page.nextCursor, null);
+});

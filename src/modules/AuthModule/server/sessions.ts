@@ -1,7 +1,6 @@
 import type { AstroCookies } from "astro";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { database, transaction } from "../../CoreModule/server/database";
 import { stateDirectory } from "./access";
 import { config } from "../../CoreModule/server/config";
 import { linkedAccount, ownerEmail } from "./google";
@@ -38,32 +37,7 @@ function cookieKey(cookies: AstroCookies) {
   if (token && validId.test(token)) return sessionKey(token);
 }
 
-const sessionFile = () => join(stateDirectory(), "browser-sessions.json");
-function readSessions(): Map<string, Session> {
-  try {
-    return new Map(JSON.parse(readFileSync(sessionFile(), "utf8")));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Map();
-    throw error;
-  }
-}
-
-// Each mutation runs synchronously in the web process. Rename publishes a
-// complete snapshot, so a restart never reads a partially written store.
-function saveSessions(sessions: Map<string, Session>) {
-  const path = sessionFile();
-  const temp = path + "." + id();
-  try {
-    writeFileSync(temp, JSON.stringify([...sessions]), {
-      mode: 0o600,
-      flag: "wx",
-    });
-    renameSync(temp, path);
-  } finally {
-    rmSync(temp, { force: true });
-  }
-}
-
+const store = () => database(stateDirectory());
 function googleAccount() {
   const linked = linkedAccount();
   return JSON.stringify([ownerEmail(), linked?.clientId, linked?.sub]);
@@ -82,7 +56,13 @@ function peer(request: Request) {
 }
 export function session(cookies: AstroCookies, request: Request) {
   const key = cookieKey(cookies);
-  const value = key && readSessions().get(key);
+  if (!key) return;
+  const row = store()
+    .prepare("SELECT data FROM browser WHERE key=? AND expires>?")
+    .get(key, Date.now());
+  const value: Session | undefined = row
+    ? JSON.parse(String(row.data))
+    : undefined;
   if (
     value &&
     (!config.managed || value.method === "google") &&
@@ -95,8 +75,7 @@ export function session(cookies: AstroCookies, request: Request) {
 export function logout(cookies: AstroCookies) {
   const key = cookieKey(cookies);
   if (key) {
-    const sessions = readSessions();
-    if (sessions.delete(key)) saveSessions(sessions);
+    store().prepare("DELETE FROM browser WHERE key=?").run(key);
   }
   cookies.delete(cookie, settings);
 }
@@ -105,18 +84,30 @@ export function login(
   request: Request,
   method: Session["method"],
 ) {
-  const sessions = readSessions();
+  const db = store();
   const previous = cookieKey(cookies);
-  if (previous) sessions.delete(previous);
-  prune(sessions, 128);
+
   const token = id();
-  sessions.set(sessionKey(token), {
+  const value: Session = {
     method,
     expires: Date.now() + lifetime * 1000,
     peer: peer(request),
     account: method === "google" ? googleAccount() : undefined,
+  };
+  transaction(db, () => {
+    db.prepare("DELETE FROM browser WHERE expires<=? OR key=?").run(
+      Date.now(),
+      previous ?? "",
+    );
+    db.exec(
+      "DELETE FROM browser WHERE key IN (SELECT key FROM browser ORDER BY expires DESC, rowid DESC LIMIT -1 OFFSET 127)",
+    );
+    db.prepare("INSERT INTO browser VALUES (?,?,?)").run(
+      sessionKey(token),
+      value.expires,
+      JSON.stringify(value),
+    );
   });
-  saveSessions(sessions);
   cookies.set(cookie, token, { ...settings, maxAge: lifetime });
 }
 export function issueChallenge(cookies: AstroCookies, request: Request) {

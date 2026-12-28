@@ -1,9 +1,9 @@
 import { Drawer } from "vaul";
 import { useState, useEffect } from "react";
 import { SquareTerminal, X } from "lucide-react";
-import { api } from "../../CoreModule/client/api";
-import { Notice } from "../../UIModule/components/Notice";
-import { errorText } from "../../UIModule/providers/notifications";
+import { api } from "../../../CoreModule/client/api";
+import { Notice } from "../../../UIModule/components/Notice";
+import { errorText } from "../../../UIModule/providers/notifications";
 import { Activity, text, type Part } from "./Activity";
 
 type Props = {

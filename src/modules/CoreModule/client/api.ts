@@ -1,3 +1,8 @@
+import {
+  ApiError,
+  timeouts,
+  workspacePath,
+} from "../../../../shared/api/workspace";
 import { notifyError } from "../../UIModule/providers/notifications";
 export async function api<T>(
   path: string,
@@ -13,10 +18,10 @@ export async function api<T>(
       controller.abort(
         new DOMException("Časový limit požadavku vypršel.", "TimeoutError"),
       ),
-    25000,
+    timeouts.request,
   );
   try {
-    const response = await fetch("/api/workspace/" + path, {
+    const response = await fetch(workspacePath + path, {
       cache: "no-store",
       redirect: "error",
       signal: controller.signal,
@@ -31,7 +36,10 @@ export async function api<T>(
       );
     const value = await response.json().catch(() => null);
     if (!response.ok)
-      throw new Error(value?.error || "Požadavek se nepodařilo dokončit.");
+      throw new ApiError(
+        response.status,
+        value?.error || "Požadavek se nepodařilo dokončit.",
+      );
     if (value === null) throw new Error("Server vrátil neplatnou odpověď.");
     return value as T;
   } finally {

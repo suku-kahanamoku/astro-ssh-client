@@ -1,28 +1,28 @@
-import { useCallback, useState, useEffect, useRef } from "react";
+import { keys } from "../../CoreModule/queries/client";
+import { useLive } from "../../CoreModule/hooks/useLive";
+import { detailPath, sessionPath } from "../../../../shared/api/workspace";
+import { useState, useEffect, useRef } from "react";
 import { api } from "../../CoreModule/client/api";
 import { useWorkspace } from "../../CoreModule/hooks/useWorkspace";
 import type { Detail } from "../../CoreModule/contracts";
-import { mergeLatest, type Page } from "../client/history";
+import { mergeLatest, prependPage, type Page } from "../client/history";
 import { notifyError, toast } from "../../UIModule/providers/notifications";
 
 export function useConversation(id: string, project: string) {
-  const base = "sessions/" + encodeURIComponent(id);
-  const query = "?project=" + encodeURIComponent(project);
-  const url = base + query + "&limit=40";
+  const url = detailPath(id, project);
+  useLive("detail", id, project);
   const [history, setHistory] = useState<Page>();
   const [loading, setLoading] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const wasBusy = useRef(false);
   const waitingFor = useRef<string | undefined>(undefined);
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      const detail = await api<Detail>(url, undefined, signal);
-      if (!signal.aborted) setHistory((prev) => mergeLatest(prev, detail));
-      return detail;
-    },
-    [url],
+  const { data, error, refresh } = useWorkspace<Detail>(
+    keys.detail(id, project),
+    url,
   );
-  const { data, error, refresh } = useWorkspace(load);
+  useEffect(() => {
+    if (data) setHistory((old) => mergeLatest(old, data));
+  }, [data]);
   const working = data?.status.type === "busy" || data?.status.type === "retry";
   useEffect(() => {
     const link = new URL(location.href);
@@ -60,7 +60,7 @@ export function useConversation(id: string, project: string) {
   }, [data, working]);
   async function send(mode: string, payload: unknown) {
     try {
-      await api(base + "/" + mode + query, payload);
+      await api(sessionPath(id, project, mode), payload);
       if (mode === "prompt") {
         waitingFor.current = data?.messages.at(-1)?.info.id;
         setWaiting(true);
@@ -75,17 +75,8 @@ export function useConversation(id: string, project: string) {
     if (!cursor || loading) return;
     setLoading(true);
     try {
-      const page = await api<Page>(
-        url + "&before=" + encodeURIComponent(cursor),
-      );
-      setHistory((old) =>
-        old?.nextCursor === cursor
-          ? {
-              nextCursor: page.nextCursor,
-              messages: page.messages.concat(old.messages),
-            }
-          : old,
-      );
+      const page = await api<Page>(detailPath(id, project, cursor));
+      setHistory((old) => prependPage(old, page, cursor));
     } catch (e) {
       notifyError(e);
     } finally {
@@ -101,6 +92,6 @@ export function useConversation(id: string, project: string) {
     send,
     older,
     loading,
-    activityUrl: base + "/activity" + query,
+    activityUrl: sessionPath(id, project, "activity"),
   };
 }

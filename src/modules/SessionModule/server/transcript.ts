@@ -81,14 +81,26 @@ export function chatMessages(
   thread: Fields,
   streaming?: ReadonlyMap<string, string>,
   limit?: number,
+  before?: string,
 ) {
   const groups: ChatMessage[][] = [];
   let count = 0;
   // Only materialize the latest turns for live refreshes. An extra
   // message tells the caller whether an older page exists.
   const turns = thread.turns ?? [];
+  let seeking = !!before;
   for (let i = turns.length - 1; i >= 0; i--) {
     const turn = turns[i];
+    if (seeking) {
+      if (
+        turn.id !== before &&
+        !turn.items.some(
+          (item: Fields) => item.type === "userMessage" && item.id === before,
+        )
+      )
+        continue;
+      seeking = false;
+    }
     const messages: ChatMessage[] = [];
     const assistant: ChatMessage = {
       info: {
@@ -123,7 +135,13 @@ export function chatMessages(
           : item.text;
       if (item.type === "agentMessage")
         return typeof text === "string" && text.trim()
-          ? [{ type: "text", text }]
+          ? [
+              {
+                type: "text",
+                text,
+                ...(working && item.id ? { itemId: item.id } : {}),
+              },
+            ]
           : [];
       return [asPart(item)];
     });
@@ -131,7 +149,10 @@ export function chatMessages(
       assistant.info.error = { data: { message: turn.error.message } };
     if (assistant.parts.length || turn.error) messages.push(assistant);
     groups.push(messages);
-    count += messages.length;
+    const cursor = before
+      ? messages.findIndex((m) => m.info.id === before)
+      : -1;
+    count += cursor < 0 ? messages.length : cursor;
     if (limit && count > limit) break;
   }
   return groups.reverse().flat();

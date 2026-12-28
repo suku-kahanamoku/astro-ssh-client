@@ -1,3 +1,5 @@
+import { checkResult } from "./protocol";
+import { timeouts } from "../../../../shared/api/workspace";
 import WebSocket from "ws";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -12,11 +14,11 @@ type Packet = {
   id?: string | number;
   method?: string;
   params?: Fields;
-  result?: any;
+  result?: unknown;
   error?: { message: string; code?: number };
 };
 type Pending = {
-  resolve: (value: any) => void;
+  resolve: (value: unknown) => void;
   reject: (e: Error) => void;
   timer?: NodeJS.Timeout;
 };
@@ -117,7 +119,14 @@ export class CodexClient {
     } catch {
       return;
     }
+    if (
+      !message ||
+      typeof message !== "object" ||
+      (message.method !== undefined && typeof message.method !== "string")
+    )
+      return;
     const { method, id, params = {} } = message;
+    if (method && (!params || typeof params !== "object")) return;
     if (!method) {
       if (typeof id !== "number") return;
       const pending = this.waiting.get(id);
@@ -149,7 +158,10 @@ export class CodexClient {
         ].includes(method)
       ) {
         this.approvals.set(randomUUID(), { request: id, method, params });
-        updates.emit("change");
+        updates.emit("change", {
+          type: "activity",
+          sessionId: params.threadId,
+        });
       } else
         this.send({
           id,
@@ -161,13 +173,37 @@ export class CodexClient {
       for (const [key, req] of this.approvals)
         if (req.request === params.requestId) this.approvals.delete(key);
     if (method !== "error") updates.emit(method, params);
-    if (
-      method === "error" ||
-      /^(thread\/status|turn\/|item\/(started|completed|agentMessage\/delta)|serverRequest\/|account\/)/.test(
+    const sessionId = params.threadId ?? params.thread?.id;
+    const status =
+      method === "turn/started"
+        ? "busy"
+        : method === "turn/completed"
+          ? "idle"
+          : params.status?.type === "active"
+            ? "busy"
+            : params.status?.type === "idle"
+              ? "idle"
+              : undefined;
+    if (method.startsWith("account/"))
+      updates.emit("change", { type: "account" });
+    else if (
+      /^(thread\/(status|started|name|archived|unarchived)|turn\/(started|completed))/.test(
         method,
       )
     )
-      updates.emit("change");
+      updates.emit(
+        "change",
+        sessionId ? { type: "session", sessionId, status } : { type: "sync" },
+      );
+    else if (
+      /^(error|turn\/plan|item\/(started|completed)|serverRequest\/)/.test(
+        method,
+      )
+    )
+      updates.emit(
+        "change",
+        sessionId ? { type: "activity", sessionId } : { type: "sync" },
+      );
   };
   private send(message: Packet) {
     if (!this.wire) throw down();
@@ -175,7 +211,7 @@ export class CodexClient {
   }
   private request(method: string, params: Fields, timeout: number) {
     const id = ++this.seq;
-    return new Promise<any>((resolve, reject) => {
+    return new Promise<unknown>((resolve, reject) => {
       const timer = timeout
         ? setTimeout(() => {
             this.waiting.delete(id);
@@ -224,17 +260,26 @@ export class CodexClient {
       throw down();
     }
   }
-  async call(method: string, params: Fields = {}, timeout = 18000) {
+  async call(
+    method: string,
+    params: Fields = {},
+    timeout: number = timeouts.codex,
+  ) {
     this.ready ??= this.initialize();
     await this.ready;
-    return this.request(method, params, timeout);
+    const result = await this.request(method, params, timeout);
+    checkResult(method, result);
+    return result as Fields;
   }
   respond(key: string, result: Fields) {
     const approval = this.approvals.get(key);
     if (!approval) throw new WorkspaceError(410, "Požadavek už vypršel.");
     this.send({ id: approval.request, result });
     this.approvals.delete(key);
-    updates.emit("change");
+    updates.emit("change", {
+      type: "activity",
+      sessionId: approval.params.threadId,
+    });
   }
   close() {
     this.wire?.dispose();

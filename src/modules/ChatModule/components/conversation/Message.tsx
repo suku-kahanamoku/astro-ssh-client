@@ -1,8 +1,8 @@
 import { memo, useMemo, useRef } from "react";
 import MarkdownIt from "markdown-it";
-import type { ChatMessage } from "../../CoreModule/contracts";
-import { toast } from "../../UIModule/providers/notifications";
-import { Activity, text, record, type Part } from "./Activity";
+import type { ChatMessage } from "../../../CoreModule/contracts";
+import { toast } from "../../../UIModule/providers/notifications";
+import { Activity, text, record, type Part } from "../activity/Activity";
 
 const md = new MarkdownIt({ html: false, linkify: true });
 md.renderer.rules.image = (tokens, i) =>

@@ -37,11 +37,7 @@ if (root === "/" || /["\r\n]/.test(root + executable))
 accessSync(root, constants.R_OK | constants.X_OK);
 writeFileSync(
   ".env",
-  'CODEX_PATH="' +
-    resolve(executable) +
-    '"\nWORKSPACE_PATH="' +
-    root +
-    '"\n',
+  'CODEX_PATH="' + resolve(executable) + '"\nWORKSPACE_PATH="' + root + '"\n',
   { flag: "wx", mode: 0o600 },
 );
 console.log("Vytvořen .env. Další změny cest proveď přímo v tomto souboru.");

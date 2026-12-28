@@ -1,3 +1,4 @@
+import { cached } from "../../CoreModule/server/cache";
 import {
   WorkspaceError,
   effortLabels,
@@ -14,6 +15,7 @@ export async function listPages(
 ) {
   const rows: Fields[] = [];
   let cursor: string | undefined;
+  const seen = new Set<string>();
   do {
     const res = await call(method, {
       limit: 100,
@@ -21,22 +23,23 @@ export async function listPages(
       cursor,
     });
     rows.push(...res.data);
-    if (res.nextCursor && res.nextCursor === cursor)
+    if (res.nextCursor && seen.has(res.nextCursor))
       throw new WorkspaceError(502, "Neplatné stránkování Codexu.");
     cursor = res.nextCursor;
+    if (cursor) seen.add(cursor);
   } while (cursor);
   return rows;
 }
 
 export function modelCatalog(call: Rpc) {
-  async function models(): Promise<PromptModel[]> {
+  async function loadModels(): Promise<PromptModel[]> {
     const rows = await listPages(call, "model/list");
     return rows
       .filter((row) => !row.hidden)
       .map((row) => {
         const efforts = (Object.keys(effortLabels) as Effort[]).filter(
           (level) =>
-            row.supportedReasoningEfforts.some(
+            row.supportedReasoningEfforts?.some(
               (option: Fields) => option.reasoningEffort === level,
             ),
         );
@@ -51,6 +54,7 @@ export function modelCatalog(call: Rpc) {
         };
       });
   }
+  const { read: models, clear } = cached(loadModels, 60_000);
   async function selection({
     model,
     effort,
@@ -65,5 +69,5 @@ export function modelCatalog(call: Rpc) {
       );
     return { model: selected.model, effort: level ?? selected.defaultEffort };
   }
-  return { models, selection };
+  return { models, selection, clear };
 }

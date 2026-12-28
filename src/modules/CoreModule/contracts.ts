@@ -1,3 +1,4 @@
+import { normalizedPrompt, promptError } from "../../../shared/business/prompt";
 import type {
   Project,
   Session,
@@ -66,9 +67,9 @@ export function groupSessions(groups: Membership[]): SessionRow[] {
 }
 
 export function validatePrompt(raw: unknown) {
-  if (typeof raw !== "string" || !raw.trim() || raw.length > 100_000)
-    throw new WorkspaceError(400, "Zadej neprázdný prompt do 100 000 znaků.");
-  return raw.trim();
+  const value = normalizedPrompt(raw);
+  if (!value) throw new WorkspaceError(400, promptError);
+  return value;
 }
 
 const validSession =

@@ -1,3 +1,4 @@
+import { timeouts } from "../../../../shared/api/workspace";
 import { dirname } from "node:path";
 import { execFile } from "node:child_process";
 import { config } from "../../CoreModule/server/config";
@@ -25,7 +26,7 @@ const { host, root } = config;
 const quote = (path: string) => "'" + path.replaceAll("'", "'\\''") + "'";
 const remote = (host: string, command: string) =>
   run("ssh", [...ssh, host, command], {
-    timeout: 8500,
+    timeout: timeouts.git,
     maxBuffer: 256_000,
   }).then((r) => r.stdout);
 
@@ -73,7 +74,8 @@ export async function changedFileCount(directory: string) {
   try {
     const output = host
       ? await remote(host, "git " + args.map(quote).join(" "))
-      : (await run("git", args, { timeout: 8500, maxBuffer: 256_000 })).stdout;
+      : (await run("git", args, { timeout: timeouts.git, maxBuffer: 256_000 }))
+          .stdout;
     const records = output.split("\0");
     const files = new Set<string>();
     for (let index = 0; index < records.length - 1; index++) {
@@ -87,22 +89,66 @@ export async function changedFileCount(directory: string) {
   }
 }
 
-export async function withProjectChangeCounts(projects: Project[]) {
+const counts = new Map<
+  string,
+  { expires: number; value: Promise<number | undefined> }
+>();
+let workers = 0;
+const waiting: Array<() => void> = [];
+export function invalidateChanges(directory?: string) {
+  if (directory) counts.delete(directory);
+  else counts.clear();
+}
+async function limited(directory: string) {
+  if (workers >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
+  else workers++;
+  try {
+    return await changedFileCount(directory);
+  } catch {
+    return undefined;
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else workers--;
+  }
+}
+function countFor(directory: string, refresh: boolean) {
+  const item = counts.get(directory);
+  if (
+    item &&
+    (item.expires === Infinity || (!refresh && item.expires > Date.now()))
+  )
+    return item.value;
+  const entry = { expires: Infinity, value: limited(directory) };
+  counts.set(directory, entry);
+  void entry.value.then((value) => {
+    entry.expires = Date.now() + (value === undefined ? 5000 : 30000);
+  });
+  return entry.value;
+}
+export async function withProjectChangeCounts(
+  projects: Project[],
+  refresh = false,
+  signal?: AbortSignal,
+) {
   const rows: ProjectWithChanges[] = [];
-  for (let offset = 0; offset < projects.length; offset += 4) {
-    const batch = await Promise.all(
-      projects.slice(offset, offset + 4).map(async (project) => {
-        const changedFiles = await changedFileCount(project.directory).catch(
-          () => undefined,
-        );
-        return { ...project, changedFiles };
-      }),
+  for (let i = 0; i < projects.length; i += 4) {
+    if (signal?.aborted) break;
+    rows.push(
+      ...(await Promise.all(
+        projects.slice(i, i + 4).map(async (p) => ({
+          ...p,
+          changedFiles: await countFor(p.directory, refresh),
+        })),
+      )),
     );
-    rows.push(...batch);
   }
   return rows;
 }
-
+export function refreshInventory() {
+  projectCache = undefined;
+  invalidateChanges();
+}
 export function projects() {
   if (!projectCache) {
     const p = fetchProjects();

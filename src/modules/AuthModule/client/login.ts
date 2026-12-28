@@ -1,9 +1,10 @@
+import { timeouts } from "../../../../shared/api/workspace";
 import { element, showError } from "../../CoreModule/client/api";
 
 async function authenticate(body: Record<string, string>) {
   showError("error");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), timeouts.login);
   try {
     const response = await fetch("/api/login", {
       method: "POST",

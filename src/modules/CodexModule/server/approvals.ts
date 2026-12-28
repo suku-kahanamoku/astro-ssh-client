@@ -1,8 +1,12 @@
 import { codex, type Fields } from "./codex";
-import { WorkspaceError } from "../../CoreModule/contracts";
+import {
+  type Permission,
+  type Question,
+  WorkspaceError,
+} from "../../CoreModule/contracts";
 export function requests(id: string) {
-  const permissions: Fields[] = [],
-    questions: Fields[] = [];
+  const permissions: Permission[] = [],
+    questions: Question[] = [];
   for (const [key, { params, method }] of codex.approvals) {
     if (params.threadId !== id) continue;
     if (method === "item/tool/requestUserInput") {

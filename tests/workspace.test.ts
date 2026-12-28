@@ -366,7 +366,19 @@ test("Codex lists and resumes stored threads and reads the old archive without s
   await assert.rejects(app.detail(archived.session.id, repo.id), {
     status: 404,
   });
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), [other]);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), [archived, other]);
+  const restarted = createWorkspace(
+    async () => ({ data: [] }),
+    async () => [repo],
+    root,
+    file,
+  );
+  await assert.rejects(restarted.detail(archived.session.id, repo.id), {
+    status: 404,
+  });
+  await assert.rejects(restarted.detail(other.session.id, "workspace"), {
+    status: 404,
+  });
   await app.prompt(id, repo.id, "prompt");
   assert.deepEqual(calls, [
     "thread/list",
@@ -586,10 +598,9 @@ test("Turn activity separates command and file details from final answers and ve
     ),
     ["Úpravy souborů"],
   );
-  assert.equal(
-    (await app.activity(id, repo.id, "first"))[0].state.output,
-    "passed",
-  );
+  const state = (await app.activity(id, repo.id, "first"))[0].state;
+  assert.ok(state && typeof state === "object" && "output" in state);
+  assert.equal(state.output, "passed");
   await assert.rejects(app.activity(id, repo.id, "absent"), { status: 404 });
   await assert.rejects(app.activity(id, "other", "first"), { status: 404 });
   assert.equal(chatMessages({ ...thread, turns })[0].parts[0].text, "Done");

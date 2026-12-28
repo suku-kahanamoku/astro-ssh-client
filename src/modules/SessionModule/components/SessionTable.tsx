@@ -14,9 +14,6 @@ const labels = { idle: "Neaktivní", busy: "Běží", retry: "Opakuje se" };
 type Props = {
   rows: SessionRow[];
   refresh: () => void;
-  heading: string;
-  id: string;
-  filtered?: boolean;
 };
 
 const Row = memo(
@@ -119,37 +116,25 @@ const Row = memo(
     prev.row.time?.updated === next.row.time?.updated,
 );
 
-export function SessionTable({ rows, refresh, heading, id, filtered }: Props) {
+export function SessionTable({ rows, refresh }: Props) {
   return (
-    <section className="workspace-card">
-      <div className="panel-heading">
-        <h2>{heading}</h2>
-        {filtered && <a href="/ai">Všechny projekty</a>}
-      </div>
-      <div id={id} className="table-shell">
-        {rows.length ? (
-          <table className="table workspace-table session-table">
-            <thead>
-              <tr>
-                {["Relace", "Projekt", "Stav", "Aktualizováno", "Akce"].map(
-                  (label) => (
-                    <th key={label} scope="col">
-                      {label}
-                    </th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <Row key={row.id} row={row} refresh={refresh} />
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p>Tady zatím nejsou žádné relace.</p>
-        )}
-      </div>
-    </section>
+    <table className="table workspace-table session-table">
+      <thead>
+        <tr>
+          {["Relace", "Projekt", "Stav", "Aktualizováno", "Akce"].map(
+            (label) => (
+              <th key={label} scope="col">
+                {label}
+              </th>
+            ),
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <Row key={row.id} row={row} refresh={refresh} />
+        ))}
+      </tbody>
+    </table>
   );
 }

@@ -1,6 +1,9 @@
-import { useSessions } from "../hooks/useSessions";
-import { SessionTable } from "./SessionTable";
-import { Composer } from "../../ChatModule/components/Composer";
+import { SessionList } from "./SessionList";
+import { useLive } from "../../CoreModule/hooks/useLive";
+import { keys } from "../../CoreModule/queries/client";
+import { useWorkspace } from "../../CoreModule/hooks/useWorkspace";
+import type { Project } from "../../CoreModule/contracts";
+import { Composer } from "../../ChatModule/components/composer/Composer";
 import { Notice } from "../../UIModule/components/Notice";
 
 export default function Sessions({
@@ -10,8 +13,13 @@ export default function Sessions({
   filter: string;
   managed: boolean;
 }) {
-  const { data, error, refresh } = useSessions();
-  const project = data?.projects.find((p) => p.id === filter);
+  useLive("sessions");
+  const { data, error } = useWorkspace<Project[]>(
+    keys.projects,
+    "projects",
+    30000,
+  );
+  const project = data?.find((p) => p.id === filter);
   return (
     <>
       <Notice error={error} />
@@ -20,29 +28,19 @@ export default function Sessions({
           <h2>Nová AI relace</h2>
         </div>
         <Composer
-          start={{ filter, managed, projects: data?.projects ?? [] }}
+          start={{ filter, managed, projects: data ?? [] }}
           draftKey={"new:" + filter}
         />
       </section>
-      {data ? (
-        <SessionTable
-          id="session-list"
-          rows={
-            filter
-              ? data.sessions.filter((s) => s.projectId === filter)
-              : data.sessions
-          }
-          heading={
-            filter
-              ? "AI relace · " + (project?.relative ?? "projekt")
-              : "Všechny relace"
-          }
-          filtered={!!filter}
-          refresh={refresh}
-        />
-      ) : (
-        !error && <p role="status">Načítám relace…</p>
-      )}
+      <SessionList
+        id="session-list"
+        project={filter}
+        heading={
+          filter
+            ? "AI relace · " + (project?.relative ?? "projekt")
+            : "Všechny relace"
+        }
+      />
     </>
   );
 }

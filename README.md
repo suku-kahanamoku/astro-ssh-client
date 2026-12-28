@@ -6,7 +6,7 @@ je připnutá v `package-lock.json`. Terminál používá PTY z `command/exec`.
 
 ## Lokální spuštění
 
-Vyžaduje Node.js 22.12+, npm, Git a Bash. Příkazy spouštěj v kořeni tohoto repozitáře.
+Vyžaduje Node.js 22.13+, npm, Git a Bash. Příkazy spouštěj v kořeni tohoto repozitáře.
 
 ```sh
 npm ci
@@ -142,3 +142,19 @@ Sdílené typy v `shared/workspace.ts` používají web i Expo klient. Soubor mu
 Web načítá posledních 40 zpráv. Starší stránky načítá na vyžádání přes `before`. Živé aktualizace slučuje podle role a identifikátoru zprávy. Odeslání, Steer a fronta se po výpadku automaticky neopakují.
 
 Po změně kontraktů spusť `npm test`, `npm run check`, `npm --prefix android test` a `npm --prefix android run check`. Mobilní závislosti nainstaluj pomocí `npm --prefix android ci`, které vygeneruje také HTML terminálu.
+
+## Data, měření a testy
+
+Web a Android používají stejné klíče dotazů, stránkování, pravidla pro prompty a slučování historie v `shared/`. TanStack Query sdílí načtená data, zápisy se automaticky neopakují. Seznam relací podporuje `limit`, `offset`, `status`, `project` a `search`. Bez parametrů vrací původní pole pro starší klienty. Statistiky a stránky používají stejný serverový index. Při prvním načtení index načte všechny stránky metadat z Codexu. Textové přírůstky se posílají přes SSE pouze po ověření konkrétní dvojice relace a projektu.
+
+Přihlášený klient najde na `/api/workspace/metrics` počty požadavků, chyb, průměrné a nejdelší doby odezvy v milisekundách, počet otevřených proudů událostí a paměť procesu. Měření používá vzory cest bez parametrů a po restartu začíná znovu. U streamů se měří doba navázání spojení.
+
+### Provoz úložiště
+
+Server vyžaduje Node.js s podporou `node:sqlite`. První přístup v původním stavovém adresáři vytvoří `workspace.sqlite`. V jediné transakci importuje přihlášení z `browser-sessions.json`, archiv z `history.json` a frontu z `prompt-queue.json`. Původní JSON soubory zůstávají zálohou okamžiku přechodu. Další spuštění používají SQLite, včetně informace o dříve zahájených pokusech o doručení. Starý archiv připrav před prvním importem. Nativní historie Codexu zůstává u Codexu.
+
+Provozuj jednu instanci webu. Terminály a živý stav relací jsou v paměti. Pro zálohu používej SQLite backup nebo při zastavené službě zachovej celý stavový adresář včetně případných souborů WAL. Při návratu ke staré verzi nejdřív zastav službu, zálohuj stav a spusť `node scripts/export-state.mjs CESTA_K_WORKSPACE_SQLITE NOVY_ADRESAR`. Vrať do stavového adresáře všechny tři aktuální soubory z exportu s oprávněním 600. Stará kopie fronty by mohla opakovat už doručené požadavky. Při opětovné migraci po provozu staré verze odlož před startem nového serveru původní databázi včetně WAL a SHM mimo stavový adresář, aby se importoval aktuální JSON.
+
+### Automatické kontroly
+
+`npm test` používá dočasný stavový adresář. Po sestavení spusť `npx playwright install chromium` a `npm run test:browser`. Test otevře izolovaný web na místním portu 14329 s testovacím procesem Codexu. Proměnná `TEST_BUILD` volí sestavený adresář, `CHROME_BIN` může určit existující prohlížeč. GitHub Actions kontrolují také typy, testy a export aplikace pro Android.

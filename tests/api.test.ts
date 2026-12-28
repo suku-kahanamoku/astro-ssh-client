@@ -4,7 +4,9 @@ import { api } from "../src/modules/CoreModule/client/api";
 
 test("Workspace requests work without AbortSignal.any or timeout", async (t) => {
   t.mock.method(AbortSignal, "any", () => assert.fail("unsupported any"));
-  t.mock.method(AbortSignal, "timeout", () => assert.fail("unsupported timeout"));
+  t.mock.method(AbortSignal, "timeout", () =>
+    assert.fail("unsupported timeout"),
+  );
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
   const { signal } = new AbortController();
   assert.deepEqual(await api("projects", undefined, signal), { ok: true });

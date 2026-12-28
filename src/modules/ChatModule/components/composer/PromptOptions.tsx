@@ -1,6 +1,6 @@
-import { SearchSelect } from "../../UIModule/components/SearchSelect";
-import { effortLabels } from "../../CoreModule/contracts";
-import type { useModels } from "../hooks/useModels";
+import { SearchSelect } from "../../../UIModule/components/SearchSelect";
+import { effortLabels } from "../../../CoreModule/contracts";
+import type { useModels } from "../../hooks/useModels";
 export function PromptOptions({
   options,
 }: {

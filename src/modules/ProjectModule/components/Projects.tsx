@@ -1,12 +1,15 @@
 import "../styles/projects.css";
-import { useEffect, useState } from "react";
-import { SquareTerminal, MessagesSquare, ExternalLink } from "lucide-react";
+import { useState } from "react";
 import { api } from "../../CoreModule/client/api";
+import { SquareTerminal, MessagesSquare, ExternalLink } from "lucide-react";
+import { useLive } from "../../CoreModule/hooks/useLive";
+import { keys, queries } from "../../CoreModule/queries/client";
+import { ProjectRows } from "./ProjectRows";
 import { useWorkspace } from "../../CoreModule/hooks/useWorkspace";
-import type { Project, ProjectWithChanges } from "../../CoreModule/contracts";
+import type { Project } from "../../CoreModule/contracts";
 import { ProjectSelect } from "./ProjectSelect";
 import { Notice } from "../../UIModule/components/Notice";
-import { toast } from "../../UIModule/providers/notifications";
+
 // These paths are published by the Contabo preview gateway.
 const previews = new Set([
   "astro-collegas",
@@ -86,33 +89,44 @@ function Actions({
     </div>
   );
 }
-const load = (signal: AbortSignal) =>
-  api<Project[]>("projects", undefined, signal);
 export default function Projects({ managed }: { managed: boolean }) {
-  const { data, error } = useWorkspace(load, false);
-  const [selected, setSelected] = useState("");
-  const [counts, setCounts] = useState(new Map<string, number | undefined>());
-  useEffect(() => {
-    if (!data?.length) return;
-    const controller = new AbortController();
-    api<ProjectWithChanges[]>(
-      "projects?changes=1",
-      undefined,
-      controller.signal,
-    )
-      .then((rows) =>
-        setCounts(new Map(rows.map((row) => [row.id, row.changedFiles]))),
-      )
-      .catch(() => {
-        if (!controller.signal.aborted)
-          toast.warning("Počty nekomitnutých souborů se nepodařilo načíst.");
+  useLive("projects");
+  const { data, error, isFetching } = useWorkspace<Project[]>(
+    keys.projects,
+    "projects",
+    30000,
+  );
+  async function refresh() {
+    try {
+      await queries.query({
+        queryKey: keys.projects,
+        staleTime: 0,
+        queryFn: ({ signal }) =>
+          api<Project[]>("projects?refresh=1", undefined, signal),
       });
-    return () => controller.abort();
-  }, [data]);
+      await queries.invalidateQueries({
+        queryKey: [...keys.projects, "counts"],
+      });
+    } catch {
+      // useWorkspace reports the query error in the panel and in a toast.
+    }
+  }
+  const [selected, setSelected] = useState("");
+  const rows = selected ? data?.filter((p) => p.id === selected) : data;
   return (
     <section className="workspace-card">
       <div className="panel-heading">
-        <h2>Git projekty</h2>
+        <div className="workspace-form-actions">
+          <h2>Git projekty</h2>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            disabled={isFetching}
+            onClick={refresh}
+          >
+            Obnovit
+          </button>
+        </div>
         {!!data?.length && (
           <ProjectSelect
             id="project-filter"
@@ -141,25 +155,12 @@ export default function Projects({ managed }: { managed: boolean }) {
                 <th>Akce</th>
               </tr>
             </thead>
-            <tbody>
-              {data
-                .filter((p) => !selected || selected === p.id)
-                .map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.name}</td>
-                    <td>
-                      <code>{p.directory}</code>
-                    </td>
-                    <td>
-                      <Actions
-                        project={p}
-                        managed={managed}
-                        count={counts.get(p.id)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
+            <ProjectRows
+              rows={rows ?? []}
+              actions={(p, count) => (
+                <Actions project={p} managed={managed} count={count} />
+              )}
+            />
           </table>
         )}
       </div>

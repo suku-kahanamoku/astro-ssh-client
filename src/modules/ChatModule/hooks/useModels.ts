@@ -1,24 +1,27 @@
+import { keys, queries } from "../../CoreModule/queries/client";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { PromptModel, PromptSettings } from "../../CoreModule/contracts";
 import { api } from "../../CoreModule/client/api";
 import { toast } from "../../UIModule/providers/notifications";
 
 export function useModels(existing: boolean, saved?: PromptSettings) {
-  const [models, setModels] = useState<PromptModel[]>();
+  const { data, error } = useQuery(
+    {
+      queryKey: keys.models,
+      queryFn: ({ signal }) => api<PromptModel[]>("models", undefined, signal),
+      staleTime: 60000,
+    },
+    queries,
+  );
+  const models = data ?? (error ? [] : undefined);
   const [edit, setEdit] = useState<PromptSettings>();
   useEffect(() => {
-    const controller = new AbortController();
-    api<PromptModel[]>("models", undefined, controller.signal)
-      .then(setModels)
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setModels([]);
-        toast.warning(
-          "Seznam modelů není dostupný. Codex použije nastavení relace.",
-        );
-      });
-    return () => controller.abort();
-  }, []);
+    if (error)
+      toast.warning(
+        "Seznam modelů není dostupný. Codex použije nastavení relace.",
+      );
+  }, [error]);
   const initial = models?.find((m) => m.isDefault) ?? models?.[0];
   const current =
     edit ??

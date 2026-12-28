@@ -1,10 +1,11 @@
+import type { CodexThread } from "../../CodexModule/server/protocol";
 import { randomUUID } from "node:crypto";
 import { updates, type Fields } from "../../CodexModule/server/codex";
 import {
   WorkspaceError,
   type QueuedPromptRow,
 } from "../../CoreModule/contracts";
-import { storedList } from "./stored-list";
+import { queueRepository } from "./repositories/queue";
 import type { PromptSettings } from "../../CoreModule/contracts";
 
 export interface QueuedPrompt {
@@ -18,13 +19,13 @@ export interface QueuedPrompt {
 
 interface Delivery {
   starting: Set<string>;
-  canDispatch: (id: string, thread: Fields) => boolean;
+  canDispatch: (id: string, thread: CodexThread) => boolean;
   owned: (
     id: string,
     projectId: string,
     turns: boolean,
-  ) => Promise<{ thread: Fields | undefined }>;
-  attach: (id: string, thread: Fields) => Promise<void>;
+  ) => Promise<{ thread: CodexThread | undefined }>;
+  attach: (id: string, thread: CodexThread) => Promise<void>;
   begin: (
     id: string,
     prompt: string,
@@ -33,28 +34,21 @@ interface Delivery {
   ) => Promise<void>;
 }
 export function promptQueue(
-  file: string,
+  directory: string,
   { starting, canDispatch, owned, attach, begin }: Delivery,
 ) {
-  const queue = storedList<QueuedPrompt>(file);
+  const queue = queueRepository(directory);
   const sendingQueued = new Set<string>();
-  function removeQueued(id: string) {
-    queue.update((entries) =>
-      entries.some((entry) => entry.id === id)
-        ? entries.filter((entry) => entry.id !== id)
-        : entries,
-    );
-    updates.emit("change");
+  function changed(sessionId: string) {
+    updates.emit("change", { type: "queue", sessionId });
   }
-  function discardThreadQueue(id: string) {
-    queue.update((entries) =>
-      entries.some((entry) => entry.threadId === id)
-        ? entries.filter((entry) => entry.threadId !== id)
-        : entries,
-    );
+  function removeQueued(thread: string, id: string) {
+    queue.remove(id);
+    changed(thread);
   }
+  const discardThreadQueue = queue.discard;
   async function dispatchQueued(id: string) {
-    const next = queue.read().find((entry) => entry.threadId === id);
+    const next = queue.list(id)[0];
     if (!next || starting.has(id)) return;
     starting.add(id);
     try {
@@ -71,27 +65,21 @@ export function promptQueue(
               item.type === "userMessage" && item.clientId === next.id,
           ),
         );
-        if (found) removeQueued(next.id);
+        if (found) removeQueued(id, next.id);
         return;
       }
       if (!canDispatch(id, thread)) return;
       await attach(id, thread);
-      if (!queue.read().some((entry) => entry.id === next.id)) return;
-      // Record the attempt before sending so a timeout or restart cannot
-      // automatically submit the same prompt again.
-      queue.update((entries) =>
-        entries.map((entry) =>
-          entry.id === next.id ? { ...entry, dispatched: true } : entry,
-        ),
-      );
+      // Commit the attempt before sending. A timeout or process restart must not replay it.
+      if (!queue.claim(next.id)) return;
       sendingQueued.add(next.id);
-      updates.emit("change");
+      changed(id);
       try {
         await begin(id, next.text, next.settings, next.id);
-        removeQueued(next.id);
+        removeQueued(id, next.id);
       } finally {
         sendingQueued.delete(next.id);
-        updates.emit("change");
+        changed(id);
       }
     } finally {
       starting.delete(id);
@@ -99,28 +87,30 @@ export function promptQueue(
   }
   return {
     discardThreadQueue,
-    has: (id: string) => queue.read().some((entry) => entry.threadId === id),
+    has: queue.has,
     async flushQueue() {
-      const ids = new Set(queue.read().map((entry) => entry.threadId));
-      await Promise.allSettled([...ids].map(dispatchQueued));
+      const ids = queue.threads();
+      for (let i = 0; i < ids.length; i += 4) {
+        const results = await Promise.allSettled(
+          ids.slice(i, i + 4).map(dispatchQueued),
+        );
+        for (const entry of results)
+          if (entry.status === "rejected")
+            console.warn("Doručení z fronty se nepotvrdilo.");
+      }
     },
 
     list(id: string) {
-      return queue
-        .read()
-        .filter((entry) => entry.threadId === id)
-        .map((entry): QueuedPromptRow => ({
-          id: entry.id,
-          preview:
-            entry.text.length > 180
-              ? entry.text.slice(0, 180) + "…"
-              : entry.text,
-          status: sendingQueued.has(entry.id)
-            ? "sending"
-            : entry.dispatched
-              ? "unconfirmed"
-              : "waiting",
-        }));
+      return queue.list(id).map((entry): QueuedPromptRow => ({
+        id: entry.id,
+        preview:
+          entry.text.length > 180 ? entry.text.slice(0, 180) + "…" : entry.text,
+        status: sendingQueued.has(entry.id)
+          ? "sending"
+          : entry.dispatched
+            ? "unconfirmed"
+            : "waiting",
+      }));
     },
     enqueue(
       id: string,
@@ -128,33 +118,21 @@ export function promptQueue(
       text: string,
       options: PromptSettings,
     ) {
-      queue.update((entries) => {
-        if (
-          entries.length >= 100 ||
-          entries.filter((entry) => entry.threadId === id).length >= 12
-        )
-          throw new WorkspaceError(409, "Fronta promptů je plná.");
-        return [
-          ...entries,
-          {
-            id: randomUUID(),
-            threadId: id,
-            projectId,
-            text,
-            settings: options,
-          },
-        ];
+      queue.enqueue({
+        id: randomUUID(),
+        threadId: id,
+        projectId,
+        text,
+        settings: options,
       });
-      updates.emit("change");
+      changed(id);
     },
     cancel(id: string, itemId: unknown) {
-      const entry = queue
-        .read()
-        .find((entry) => entry.threadId === id && entry.id === itemId);
+      const entry = queue.list(id).find((entry) => entry.id === itemId);
       if (!entry) throw new WorkspaceError(404, "Prompt už není ve frontě.");
       if (sendingQueued.has(entry.id))
         throw new WorkspaceError(409, "Prompt se právě odesílá.");
-      removeQueued(entry.id);
+      removeQueued(id, entry.id);
     },
   };
 }

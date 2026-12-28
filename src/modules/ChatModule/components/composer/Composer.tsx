@@ -1,4 +1,5 @@
-import "../styles/chat.css";
+import { PromptActions } from "./PromptActions";
+import "../../styles/chat.css";
 import {
   useEffect,
   useImperativeHandle,
@@ -6,19 +7,19 @@ import {
   useState,
   type Ref,
 } from "react";
-import { api } from "../../CoreModule/client/api";
-import type { PromptSettings, Project } from "../../CoreModule/contracts";
+import { api } from "../../../CoreModule/client/api";
+import type { PromptSettings, Project } from "../../../CoreModule/contracts";
 import {
   notifyError,
   toast,
   errorText,
-} from "../../UIModule/providers/notifications";
-import { ProjectSelect } from "../../ProjectModule/components/ProjectSelect";
-import { Notice } from "../../UIModule/components/Notice";
-import { mountComposer } from "../client/composer";
-import { cancelVoiceInput } from "../client/voice-input";
-import { useVoice } from "../hooks/useVoice";
-import { useModels } from "../hooks/useModels";
+} from "../../../UIModule/providers/notifications";
+import { ProjectSelect } from "../../../ProjectModule/components/ProjectSelect";
+import { Notice } from "../../../UIModule/components/Notice";
+import { mountComposer } from "../../client/composer";
+import { cancelVoiceInput } from "../../client/voice-input";
+import { useVoice } from "../../hooks/useVoice";
+import { useModels } from "../../hooks/useModels";
 import { PromptOptions } from "./PromptOptions";
 
 export type Editor = { insert: (text: string) => void };
@@ -170,69 +171,28 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
         </div>
         <div className="composer-bar">
           <PromptOptions options={options} />
-          <div className="workspace-form-actions">
-            <button
-              className="btn btn-primary"
-              type="submit"
-              id={start ? "start-session" : "send-prompt"}
-              disabled={
-                (!!start && !project) ||
-                chat?.disabled ||
-                sending ||
-                !hasText ||
-                queued
+          <PromptActions
+            start={!!start}
+            disabled={chat?.disabled}
+            missingProject={!!start && !project}
+            sending={sending}
+            hasText={hasText}
+            queued={queued}
+            active={chat?.active}
+            turn={chat?.turn}
+            send={send}
+            abort={async () => {
+              setSending(true);
+              try {
+                await chat?.send("abort", {});
+                toast.info("Požádáno o zastavení.");
+              } catch (e) {
+                notifyError(e);
+              } finally {
+                setSending(false);
               }
-              hidden={queued && hasText}
-            >
-              {sending ? "Odesílám…" : start ? "Spustit relaci" : "Odeslat"}
-            </button>
-            {chat && (
-              <>
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  id="queue-prompt"
-                  disabled={sending}
-                  hidden={!queued || !hasText}
-                  onClick={() => void send("queue")}
-                  title="Odeslat po dokončení běžícího požadavku"
-                >
-                  Fronta
-                </button>
-                <button
-                  className="btn btn-outline"
-                  type="button"
-                  id="steer-prompt"
-                  disabled={sending || !chat.turn}
-                  hidden={!chat.active || !hasText}
-                  onClick={() => void send("steer")}
-                  title="Předat během běžícího požadavku s jeho modelem a náročností"
-                >
-                  Steer (ihned)
-                </button>
-                <button
-                  className="btn btn-outline"
-                  type="button"
-                  id="abort-session"
-                  hidden={!chat.active}
-                  disabled={sending}
-                  onClick={async () => {
-                    setSending(true);
-                    try {
-                      await chat.send("abort", {});
-                      toast.info("Požádáno o zastavení.");
-                    } catch (e) {
-                      notifyError(e);
-                    } finally {
-                      setSending(false);
-                    }
-                  }}
-                >
-                  Zastavit práci
-                </button>
-              </>
-            )}
-          </div>
+            }}
+          />
         </div>
       </div>
       <Notice error={error} />

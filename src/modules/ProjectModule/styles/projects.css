@@ -64,3 +64,10 @@
 .panel-heading .search-select {
   width: min(100%, 24rem);
 }
+#project-list .workspace-table {
+  table-layout: fixed;
+}
+#project-list .workspace-table tr.project-gap {
+  padding: 0;
+  border: 0;
+}

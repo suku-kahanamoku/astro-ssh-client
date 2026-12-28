@@ -25,7 +25,7 @@ export function sessionRuntime(
       }
       for (const [key, request] of codex.approvals)
         if (request.params.threadId === e.threadId) codex.approvals.delete(key);
-      updates.emit("change");
+      updates.emit("change", { type: "session", sessionId: e.threadId });
     });
     updates.on("turn/started", (e) => {
       changes(e);
@@ -43,7 +43,17 @@ export function sessionRuntime(
         items = new Map();
         streaming.set(e.threadId, items);
       }
-      items.set(e.itemId, (items.get(e.itemId) || "") + e.delta);
+      const prior = items.get(e.itemId) ?? "";
+      if (typeof e.delta !== "string") return;
+      items.set(e.itemId, prior + e.delta);
+      updates.emit("change", {
+        type: "delta",
+        sessionId: e.threadId,
+        turnId: e.turnId ?? active.get(e.threadId),
+        itemId: e.itemId,
+        offset: prior.length,
+        text: e.delta,
+      });
     });
     updates.on("disconnect", () => {
       attached.clear();

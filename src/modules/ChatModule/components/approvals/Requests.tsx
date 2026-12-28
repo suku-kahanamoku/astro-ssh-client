@@ -1,8 +1,13 @@
+import { PromptQueue } from "../queue/PromptQueue";
 import { useRef, useState } from "react";
-import type { Detail, Question, Permission } from "../../CoreModule/contracts";
-import { cancelVoiceInput } from "../client/voice-input";
-import { useVoice } from "../hooks/useVoice";
-import { notifyError, toast } from "../../UIModule/providers/notifications";
+import type {
+  Detail,
+  Question,
+  Permission,
+} from "../../../CoreModule/contracts";
+import { cancelVoiceInput } from "../../client/voice-input";
+import { useVoice } from "../../hooks/useVoice";
+import { notifyError, toast } from "../../../UIModule/providers/notifications";
 
 type Send = (mode: string, payload: unknown) => Promise<void>;
 function useReply(send: Send, mode: string) {
@@ -140,32 +145,7 @@ export function Requests({ data, send }: { data: Detail; send: Send }) {
       {data.permissions.map((item) => (
         <Approval item={item} send={send} key={item.id} />
       ))}
-      {!!data.queue?.length && (
-        <section className="workspace-action">
-          <strong>Fronta · {data.queue.length}</strong>
-          {data.queue.map((entry) => (
-            <div key={entry.id} className="workspace-form-actions">
-              <span className="workspace-queued-prompt">{entry.preview}</span>
-              {entry.status === "sending" ? (
-                "Odesílá se…"
-              ) : (
-                <>
-                  {entry.status === "unconfirmed" && (
-                    <span>Doručení se nepotvrdilo. Zkontroluj historii.</span>
-                  )}
-                  <button
-                    className="btn btn-sm btn-outline"
-                    disabled={pending}
-                    onClick={() => void respond({ id: entry.id })}
-                  >
-                    Odebrat
-                  </button>
-                </>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
+      <PromptQueue rows={data.queue} pending={pending} respond={respond} />
     </div>
   );
 }

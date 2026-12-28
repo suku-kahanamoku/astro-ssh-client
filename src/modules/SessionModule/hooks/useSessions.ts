@@ -1,21 +1,35 @@
-import { useCallback, useRef } from "react";
-import { api } from "../../CoreModule/client/api";
+import { useState, useEffect } from "react";
 import { useWorkspace } from "../../CoreModule/hooks/useWorkspace";
-import type { Project, SessionRow } from "../../CoreModule/contracts";
+import { keys } from "../../CoreModule/queries/client";
+import { pageSize } from "../../../../shared/api/workspace";
+import { minSearchLength } from "../../../../shared/search";
+import type { SessionPage } from "../../CoreModule/contracts";
 
-// A burst of token updates should not trigger another project inventory scan.
-export function useSessions() {
-  const projects = useRef<{ rows: Project[]; refreshed: number }>(undefined);
-  const load = useCallback(async (signal: AbortSignal) => {
-    const cached = projects.current;
-    const fresh = cached && Date.now() - cached.refreshed < 15000;
-    const [sessions, rows] = await Promise.all([
-      api<SessionRow[]>("sessions", undefined, signal),
-      fresh ? cached.rows : api<Project[]>("projects", undefined, signal),
-    ]);
-    if (!fresh && !signal.aborted)
-      projects.current = { rows, refreshed: Date.now() };
-    return { sessions, projects: rows };
-  }, []);
-  return useWorkspace(load);
+export function useSessions(project?: string, status?: "running" | "idle") {
+  const [input, setInput] = useState("");
+  const [{ offset, search }, setFilter] = useState({ offset: 0, search: "" });
+  const term = input.trim().length >= minSearchLength ? input.trim() : "";
+  useEffect(() => {
+    if (search === term) return;
+    const timer = setTimeout(() => setFilter({ offset: 0, search: term }), 200);
+    return () => clearTimeout(timer);
+  }, [search, term]);
+  const params = new URLSearchParams({
+    offset: String(offset),
+    limit: String(pageSize.sessions),
+  });
+  if (project) params.set("project", project);
+  if (status) params.set("status", status);
+  if (search) params.set("search", search);
+  const query = useWorkspace<SessionPage>(
+    [...keys.sessions, params.toString()],
+    "sessions?" + params,
+  );
+  return {
+    ...query,
+    input,
+    setInput,
+    search,
+    go: (offset: number) => setFilter({ offset, search }),
+  };
 }

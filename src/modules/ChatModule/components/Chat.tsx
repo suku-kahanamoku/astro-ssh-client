@@ -1,22 +1,15 @@
 import "../styles/chat.css";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { PanelRight } from "lucide-react";
 import { Notice } from "../../UIModule/components/Notice";
 import { useConversation } from "../hooks/useConversation";
-import { messageKey } from "../client/history";
-import { record } from "./Activity";
-import { Message, messageText } from "./Message";
-import { Requests } from "./Requests";
-import { Composer, type Editor } from "./Composer";
+import { MessageList } from "./conversation/MessageList";
+import { record } from "./activity/Activity";
+import { messageText } from "./conversation/Message";
+import { Requests } from "./approvals/Requests";
+import { Composer, type Editor } from "./composer/Composer";
 
-const ToolDrawer = lazy(() => import("./ToolDrawer"));
+const ToolDrawer = lazy(() => import("./activity/ToolDrawer"));
 export default function Chat({ id, project }: { id: string; project: string }) {
   const {
     data,
@@ -29,7 +22,7 @@ export default function Chat({ id, project }: { id: string; project: string }) {
     loading,
     activityUrl,
   } = useConversation(id, project);
-  const log = useRef<HTMLDivElement>(null);
+
   const editor = useRef<Editor>(null);
   const insert = useCallback(
     (value: string) => editor.current?.insert(value),
@@ -37,27 +30,6 @@ export default function Chat({ id, project }: { id: string; project: string }) {
   );
   const [turn, setTurn] = useState<string>();
   const [following, setFollowing] = useState(true);
-  const anchor = useRef<{ id: string; top: number } | null>(null);
-  async function loadOlder() {
-    const first = log.current?.querySelector<HTMLElement>("[data-message-id]");
-    if (first)
-      anchor.current = {
-        id: first.dataset.messageId!,
-        top: first.getBoundingClientRect().top,
-      };
-    setFollowing(false);
-    await older();
-  }
-  useLayoutEffect(() => {
-    if (!anchor.current || loading || !log.current) return;
-    const el = log.current.querySelector(
-      '[data-message-id="' + CSS.escape(anchor.current.id) + '"]',
-    );
-    if (el)
-      log.current.scrollTop +=
-        el.getBoundingClientRect().top - anchor.current.top;
-    anchor.current = null;
-  }, [loading]);
   const last = history?.messages.at(-1);
   const prompt = history?.messages.findLast((m) => m.info.role === "user");
   const steps = Array.isArray(data?.todos) ? data.todos.map(record) : [];
@@ -76,10 +48,6 @@ export default function Chat({ id, project }: { id: string; project: string }) {
     (!data?.activeTurnId || last.info.id === data.activeTurnId)
       ? last.parts
       : [];
-  useLayoutEffect(() => {
-    if (following && log.current)
-      log.current.scrollTop = log.current.scrollHeight;
-  }, [last, following, active]);
   return (
     <section className="chat-panel">
       <div className="panel-heading">
@@ -113,42 +81,18 @@ export default function Chat({ id, project }: { id: string; project: string }) {
           {state}
         </span>
       </div>
-      <div
-        ref={log}
-        className="chat-log"
-        id="chat-log"
-        aria-label="Historie konverzace"
-        tabIndex={0}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 75);
-        }}
-      >
-        {history?.nextCursor && (
-          <button
-            className="btn btn-sm btn-ghost"
-            disabled={loading}
-            onClick={() => void loadOlder()}
-          >
-            {loading ? "Načítám…" : "Načíst starší zprávy"}
-          </button>
-        )}
-        {history?.messages.length
-          ? history.messages.map((message) => (
-              <Message
-                key={messageKey(message)}
-                message={message}
-                insert={insert}
-                show={setTurn}
-                archived={!!data?.archived}
-              />
-            ))
-          : !error && (
-              <p>
-                {data ? "Relace zatím neobsahuje zprávy." : "Načítám historii…"}
-              </p>
-            )}
-      </div>
+      <MessageList
+        page={history}
+        pending={!data}
+        error={error}
+        archived={!!data?.archived}
+        following={following}
+        follow={setFollowing}
+        loading={loading}
+        older={older}
+        insert={insert}
+        show={setTurn}
+      />
       <div className="workspace-chat-footer">
         {!following && (
           <button

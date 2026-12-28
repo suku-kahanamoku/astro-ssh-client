@@ -1,18 +1,20 @@
-import { useSessions } from "../../SessionModule/hooks/useSessions";
-import { SessionTable } from "../../SessionModule/components/SessionTable";
+import { SessionList } from "../../SessionModule/components/SessionList";
+import { useLive } from "../../CoreModule/hooks/useLive";
+import { keys } from "../../CoreModule/queries/client";
+import { useWorkspace } from "../../CoreModule/hooks/useWorkspace";
+import type { WorkspaceStats } from "../../CoreModule/contracts";
 import { Notice } from "../../UIModule/components/Notice";
 export default function Dashboard() {
-  const { data, error, refresh } = useSessions();
-  const running = data?.sessions.filter((s) => s.status !== "idle") ?? [];
-  const idle = data?.sessions.filter((s) => s.status === "idle") ?? [];
+  useLive("sessions");
+  const { data, error } = useWorkspace<WorkspaceStats>(keys.stats, "stats");
   return (
     <>
       <Notice error={error} />
       <div className="workspace-metrics">
         {[
-          ["Běžící relace", running.length],
-          ["Dokončené / neaktivní relace", idle.length],
-          ["Projekty", data?.projects.length],
+          ["Běžící relace", data?.running],
+          ["Dokončené / neaktivní relace", data?.idle],
+          ["Projekty", data?.projects],
         ].map(([label, value]) => (
           <section className="workspace-card metric" key={label}>
             <span>{label}</span>
@@ -20,24 +22,12 @@ export default function Dashboard() {
           </section>
         ))}
       </div>
-      {data ? (
-        <>
-          <SessionTable
-            id="running-list"
-            rows={running}
-            refresh={refresh}
-            heading="Běžící relace"
-          />
-          <SessionTable
-            id="finished-list"
-            rows={idle}
-            refresh={refresh}
-            heading="Dokončené a neaktivní relace"
-          />
-        </>
-      ) : (
-        !error && <p role="status">Načítám relace…</p>
-      )}
+      <SessionList id="running-list" status="running" heading="Běžící relace" />
+      <SessionList
+        id="finished-list"
+        status="idle"
+        heading="Dokončené a neaktivní relace"
+      />
     </>
   );
 }
