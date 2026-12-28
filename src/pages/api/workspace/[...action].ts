@@ -36,6 +36,10 @@ export const ALL: APIRoute = async ({ request, params, url }) => {
         return json(await workspace.project(id));
       if (resource === "sessions" && !id)
         return json(await workspace.sessions());
+      if (resource === "sessions" && id && operation === "activity")
+        return json(
+          await workspace.activity(id, project, url.searchParams.get("turn")),
+        );
       if (resource === "sessions" && id && !operation) {
         const limit = url.searchParams.get("limit");
         const before = url.searchParams.get("before") ?? undefined;

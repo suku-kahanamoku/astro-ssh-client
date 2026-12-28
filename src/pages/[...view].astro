@@ -201,30 +201,38 @@ const descriptions = {
               <select required id="session-project" class="select">
                 <option value="">Načítám projekty…</option>
               </select>
-              <label for="first-prompt">První prompt</label>
-              <textarea
-                required
-                id="first-prompt"
-                class="textarea"
-                rows="3"
-                maxlength="100000"
-                placeholder="Co má Codex v projektu udělat?"
-              />
-              <PromptOptions />
-              <button
-                id="start-session"
-                class="btn btn-primary"
-                type="submit"
-                disabled
-              >
-                Spustit relaci
-              </button>
-              <p
-                id="new-session-error"
-                class="form-error"
-                role="alert"
-                hidden
-              />
+              <>
+                <div class="chat-composer">
+                  <label class="sr-only" for="first-prompt">
+                    První prompt
+                  </label>
+                  <textarea
+                    required
+                    id="first-prompt"
+                    class="textarea"
+                    rows="2"
+                    maxlength="100000"
+                    placeholder="Co má Codex v projektu udělat?"
+                  />
+                  <div class="composer-bar">
+                    <PromptOptions />
+                    <button
+                      id="start-session"
+                      class="btn btn-primary"
+                      type="submit"
+                      disabled
+                    >
+                      Spustit relaci
+                    </button>
+                  </div>
+                </div>
+                <p
+                  id="new-session-error"
+                  class="form-error"
+                  role="alert"
+                  hidden
+                />
+              </>
             </form>
           </section>
           <section class="workspace-card">
@@ -268,10 +276,20 @@ const descriptions = {
     {
       view === "session" && (
         <>
-          <section class="workspace-card chat-panel">
+          <section class="chat-panel">
             <div class="panel-heading">
               <>
-                <h2>Konverzace</h2>
+                <div class="workspace-form-actions">
+                  <button
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    id="open-tools"
+                    aria-haspopup="dialog"
+                  >
+                    ‹/› Nástroje
+                  </button>
+                  <span id="plan-progress" hidden />
+                </div>
                 <span id="session-status" class="badge" role="status">
                   Načítám…
                 </span>
@@ -285,59 +303,94 @@ const descriptions = {
             >
               <p>Načítám historii…</p>
             </div>
-            <div id="session-actions" />
-            <form id="prompt-form" class="workspace-form">
-              <label for="prompt">Prompt</label>
-              <textarea
-                required
-                id="prompt"
-                class="textarea"
-                rows="3"
-                maxlength="100000"
-                placeholder="Napiš zprávu do této relace…"
-                disabled
-              />
-              <PromptOptions />
-              <p id="prompt-error" class="form-error" role="alert" hidden />
-              <div class="workspace-form-actions">
+            <div class="workspace-chat-footer">
+              <button type="button" class="btn btn-sm" id="jump-latest" hidden>
+                ↓ Nejnovější
+              </button>
+              <div class="chat-requests">
                 <>
-                  <button
-                    id="send-prompt"
-                    class="btn btn-primary"
-                    type="submit"
-                    disabled
-                  >
-                    Odeslat
-                  </button>
-                  <button
-                    id="queue-prompt"
-                    class="btn btn-primary"
-                    type="button"
-                    title="Odeslat po dokončení běžícího požadavku"
-                    hidden
-                  >
-                    Fronta
-                  </button>
-                  <button
-                    id="steer-prompt"
-                    class="btn btn-outline"
-                    type="button"
-                    title="Předat během běžícího požadavku s jeho modelem a náročností"
-                    hidden
-                  >
-                    Steer (ihned)
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-outline"
-                    id="abort-session"
-                    hidden
-                  >
-                    Zastavit práci
-                  </button>
+                  <div id="session-questions" />
+                  <div id="session-actions" />
                 </>
               </div>
-            </form>
+
+              <form id="prompt-form" class="workspace-form chat-composer">
+                <label class="sr-only" for="prompt">
+                  Prompt
+                </label>
+                <textarea
+                  required
+                  id="prompt"
+                  class="textarea"
+                  rows="2"
+                  maxlength="100000"
+                  placeholder="Napiš zprávu do této relace…"
+                  disabled
+                />
+                <p id="prompt-error" class="form-error" role="alert" hidden />
+                <div class="composer-bar">
+                  <PromptOptions />
+                  <div class="workspace-form-actions">
+                    <>
+                      <button
+                        id="send-prompt"
+                        class="btn btn-primary"
+                        type="submit"
+                        disabled
+                      >
+                        Odeslat
+                      </button>
+                      <button
+                        id="queue-prompt"
+                        class="btn btn-primary"
+                        type="button"
+                        title="Odeslat po dokončení běžícího požadavku"
+                        hidden
+                      >
+                        Fronta
+                      </button>
+                      <button
+                        id="steer-prompt"
+                        class="btn btn-outline"
+                        type="button"
+                        title="Předat během běžícího požadavku s jeho modelem a náročností"
+                        hidden
+                      >
+                        Steer (ihned)
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline"
+                        id="abort-session"
+                        hidden
+                      >
+                        Zastavit práci
+                      </button>
+                    </>
+                  </div>
+                </div>
+              </form>
+            </div>
+            <dialog id="developer-tools" aria-labelledby="tools-title">
+              <div class="panel-heading">
+                <h2 id="tools-title">Nástroje</h2>
+                <form method="dialog">
+                  <button class="btn btn-sm btn-ghost" aria-label="Zavřít">
+                    ✕
+                  </button>
+                </form>
+              </div>
+              <a
+                class="btn btn-outline btn-sm"
+                id="project-terminal"
+                target="_blank"
+                rel="noopener"
+              >
+                Otevřít terminál ↗
+              </a>
+              <div id="tools-plan" />
+              <div id="tools-activity" />
+            </dialog>
           </section>
         </>
       )

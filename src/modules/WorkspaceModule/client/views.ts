@@ -1,3 +1,4 @@
+import { mountComposer } from "./composer";
 import { mountPromptOptions } from "./prompt-options";
 import { projectActions, projectChangeCount } from "./project-actions";
 import { cancelVoiceInput, mountVoiceInput } from "./voice-input";
@@ -287,6 +288,7 @@ export async function startView() {
       const promptOptions = mountPromptOptions();
       const prompt = element<HTMLTextAreaElement>("first-prompt");
       mountVoiceInput(prompt);
+      const composer = mountComposer(prompt, "new:" + projectFilter);
       element<HTMLFormElement>("new-session-form").addEventListener(
         "submit",
         async (e) => {
@@ -298,6 +300,7 @@ export async function startView() {
           btn.textContent = "Spouštím…";
           showError("new-session-error");
           const options = promptOptions.get();
+          const draft = prompt.value;
           let redirected = false;
           try {
             const result = await api<{
@@ -309,6 +312,7 @@ export async function startView() {
               projectId: select.value,
               prompt: prompt.value,
             });
+            if (draft === prompt.value) composer.clear();
             redirected = true;
             location.assign(
               `/ai/${encodeURIComponent(result.id)}?project=${encodeURIComponent(result.projectId)}&submitted=${result.unconfirmed ? "unconfirmed" : "yes"}`,

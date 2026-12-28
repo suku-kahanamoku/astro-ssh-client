@@ -555,3 +555,44 @@ test("Codex validates the model and effort before starting a session and forward
     effort: "medium",
   });
 });
+
+test("Turn activity separates command and file details from final answers and verifies project ownership", async () => {
+  const turns = [
+    {
+      id: "first",
+      items: [
+        {
+          type: "commandExecution",
+          command: "npm test",
+          aggregatedOutput: "passed",
+        },
+        { type: "agentMessage", phase: "final_answer", text: "Done" },
+      ],
+    },
+    {
+      id: "last",
+      items: [
+        { type: "reasoning", summary: ["progress"] },
+        { type: "fileChange", changes: [{ path: "test.ts", diff: "+ test" }] },
+      ],
+    },
+  ];
+  const app = createWorkspace(
+    async () => ({ thread: { ...thread, turns } }),
+    async () => [repo],
+    root,
+  );
+  assert.deepEqual(
+    (await app.activity(id, repo.id, null)).map(
+      (item: Record<string, unknown>) => item.tool,
+    ),
+    ["Úpravy souborů"],
+  );
+  assert.equal(
+    (await app.activity(id, repo.id, "first"))[0].state.output,
+    "passed",
+  );
+  await assert.rejects(app.activity(id, repo.id, "absent"), { status: 404 });
+  await assert.rejects(app.activity(id, "other", "first"), { status: 404 });
+  assert.equal(chatMessages({ ...thread, turns })[0].parts[0].text, "Done");
+});

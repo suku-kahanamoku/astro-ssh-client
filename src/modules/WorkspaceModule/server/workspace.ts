@@ -530,6 +530,19 @@ export function createWorkspace(
       archive = remaining;
       updates.emit("change");
     },
+    async activity(id: string, projectId: unknown, turnId: string | null) {
+      const { thread } = await owned(id, projectId, true);
+      const turn = turnId
+        ? thread?.turns?.find((item: Fields) => item.id === turnId)
+        : thread?.turns?.at(-1);
+      if (!turn && turnId) throw missing();
+      return (turn?.items ?? [])
+        .filter(
+          (item: Fields) =>
+            item.type === "commandExecution" || item.type === "fileChange",
+        )
+        .map(asPart);
+    },
     async detail(
       id: string,
       projectId: unknown,

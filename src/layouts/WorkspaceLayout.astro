@@ -52,7 +52,18 @@ const nav = [
             ></span
           >
         </a>
-        <nav aria-label="Hlavní navigace" class="workspace-nav">
+        <button
+          id="session-menu"
+          type="button"
+          class="btn btn-ghost btn-sm"
+          aria-controls="workspace-nav workspace-status"
+          aria-expanded="false">Menu</button
+        >
+        <nav
+          id="workspace-nav"
+          aria-label="Hlavní navigace"
+          class="workspace-nav"
+        >
           {
             nav.map(([label, href]) => (
               <a
@@ -64,7 +75,7 @@ const nav = [
             ))
           }
         </nav>
-        <div class="workspace-status">
+        <div id="workspace-status" class="workspace-status">
           <span id="connection-status" class="badge badge-outline" role="status"
             >Připojování…</span
           ><ThemeToggle locale="cs" />
@@ -89,6 +100,15 @@ const nav = [
       <slot />
     </main>
     <script>
+      document
+        .getElementById("session-menu")
+        ?.addEventListener("click", (event) => {
+          const button = event.currentTarget as HTMLButtonElement;
+          button.setAttribute(
+            "aria-expanded",
+            String(button.getAttribute("aria-expanded") !== "true"),
+          );
+        });
       document.getElementById("logout")?.addEventListener("click", async () => {
         try {
           const result = await fetch("/api/login", {
@@ -97,6 +117,13 @@ const nav = [
             body: JSON.stringify({ method: "logout" }),
           });
           if (!result.ok) throw new Error();
+          try {
+            for (const key of Object.keys(sessionStorage))
+              if (key.startsWith("workspace-draft:"))
+                sessionStorage.removeItem(key);
+          } catch {
+            // Storage can be disabled.
+          }
           location.replace("/login");
         } catch {
           window.alert("Odhlášení se nezdařilo. Zkus to znovu.");

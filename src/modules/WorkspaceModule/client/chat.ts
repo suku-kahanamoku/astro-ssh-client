@@ -1,3 +1,5 @@
+import { mountComposer } from "./composer";
+import { activityRow, mountTools, text, record } from "./chat-tools";
 import { mountPromptOptions } from "./prompt-options";
 import { cancelVoiceInput, mountVoiceInput } from "./voice-input";
 import MarkdownIt from "markdown-it";
@@ -16,17 +18,31 @@ const time = new Intl.DateTimeFormat("cs-CZ", {
   hour: "2-digit",
   minute: "2-digit",
 });
-const record = (input: unknown): Record<string, unknown> =>
-  input && typeof input === "object" && !Array.isArray(input)
-    ? (input as Record<string, unknown>)
-    : {};
-const text = (v: unknown) => (typeof v === "string" ? v : "");
+function copyButton(value: string) {
+  const button = node("button", "Kopírovat");
+  button.type = "button";
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      button.textContent = "Zkopírováno";
+    } catch {
+      button.textContent = "Kopírování selhalo";
+    }
+    window.setTimeout(() => (button.textContent = "Kopírovat"), 1800);
+  };
+  return button;
+}
 function linkifyMarkdown(markdown: string) {
   const section = node("div");
   section.innerHTML = md.render(markdown);
   for (const a of section.querySelectorAll("a")) {
     a.target = "_blank";
     a.rel = "noopener noreferrer";
+  }
+  for (const pre of section.querySelectorAll("pre")) {
+    const copy = copyButton(pre.textContent ?? "");
+    copy.className = "copy-code";
+    pre.before(copy);
   }
   return section;
 }
@@ -41,7 +57,12 @@ function details(label: string, value: unknown) {
   );
   return out;
 }
-function messageRows(message: ChatMessage) {
+function messageRows(
+  message: ChatMessage,
+  insert: (value: string) => void,
+  show: (turn?: string) => Promise<void>,
+  archived: boolean,
+) {
   const info = message.info,
     article = node("article", undefined, "workspace-message");
   article.dataset.role = info.role;
@@ -76,15 +97,7 @@ function messageRows(message: ChatMessage) {
       continue;
     }
     if (part.type === "tool") {
-      const s = record(part.state);
-      article.append(
-        details(
-          [text(part.tool) || "Nástroj", text(s.status), text(s.title)]
-            .filter(Boolean)
-            .join(" · "),
-          s,
-        ),
-      );
+      article.append(activityRow(part));
       continue;
     }
     if (part.type === "step-start" || part.type === "step-finish") {
@@ -105,6 +118,38 @@ function messageRows(message: ChatMessage) {
       ),
     );
   }
+  const content = messageText(message);
+  const actions = node("div", undefined, "message-actions");
+  if (content) {
+    actions.append(copyButton(content));
+    if (!archived) {
+      const user = info.role === "user";
+      const reuse = node("button", user ? "Použít znovu" : "Citovat");
+      reuse.type = "button";
+      // Preserve a selected excerpt when the quote button takes focus.
+      reuse.onmousedown = (event) => event.preventDefault();
+      reuse.onclick = () => {
+        const selection = window.getSelection();
+        const excerpt =
+          selection &&
+          article.contains(selection.anchorNode) &&
+          article.contains(selection.focusNode)
+            ? selection.toString().trim()
+            : "";
+        insert(
+          user ? content : (excerpt || content).replace(/^/gm, "> ") + "\n\n",
+        );
+      };
+      actions.append(reuse);
+    }
+  }
+  if (!archived && info.role === "assistant") {
+    const tool = node("button", "Průběh");
+    tool.type = "button";
+    tool.onclick = () => void show(info.id);
+    actions.append(tool);
+  }
+  article.append(actions);
   const rows: HTMLElement[] = message.parts.length ? [article] : [];
   if (info.error) {
     const error = node("aside", undefined, "workspace-action");
@@ -129,6 +174,12 @@ function messageRows(message: ChatMessage) {
   return rows;
 }
 
+function messageText(message: ChatMessage) {
+  return message.parts
+    .filter((part) => part.type === "text")
+    .map((part) => text(part.text))
+    .join("\n\n");
+}
 interface Detail {
   session: Session;
   promptSettings?: PromptSettings;
@@ -156,8 +207,16 @@ export function mountChat(id: string, project: string, observe: Watch) {
   const queue = element<HTMLButtonElement>("queue-prompt");
   const steer = element<HTMLButtonElement>("steer-prompt");
   const syncVoice = mountVoiceInput(prompt);
-  let rendered = "",
-    loaded = false,
+  let lastPrompt = "";
+  const composer = mountComposer(prompt, project + ":" + id, () => lastPrompt);
+  const tools = mountTools(project, base + "/activity" + query);
+  const jump = element("jump-latest");
+  const nearBottom = () =>
+    log.scrollHeight - log.scrollTop - log.clientHeight < 100;
+  log.addEventListener("scroll", () => (jump.hidden = nearBottom()));
+  jump.onclick = () => (log.scrollTop = log.scrollHeight);
+  const cache = new Map<string, { signature: string; rows: HTMLElement[] }>();
+  let loaded = false,
     active = false,
     sending = false;
   let activeTurnId: string | undefined;
@@ -254,8 +313,21 @@ export function mountChat(id: string, project: string, observe: Watch) {
           );
       nodes.push(box);
     }
+    const questionArea = element("session-questions");
+    const previous = new Map(
+      Array.from(questionArea.children, (child) => [
+        child.getAttribute("data-id"),
+        child,
+      ]),
+    );
     for (const question of data.questions) {
+      const key = text(question.id);
+      if (previous.has(key)) {
+        previous.delete(key);
+        continue;
+      }
       const box = node("section", undefined, "workspace-action");
+      box.dataset.id = key;
       box.append(node("strong", "Codex čeká na odpověď"));
       const fields: Array<() => string[]> = [];
       const questions = Array.isArray(question.questions)
@@ -316,14 +388,12 @@ export function mountChat(id: string, project: string, observe: Watch) {
           action("question", { requestId: question.id, reject: true }),
         ),
       );
-      nodes.push(box);
+      questionArea.append(box);
     }
-    if (Array.isArray(data.todos) && data.todos.length) {
-      const list = node("section", undefined, "workspace-action");
-      list.append(details("Plán a úkoly", data.todos));
-      nodes.push(list);
+    for (const child of previous.values()) {
+      cancelVoiceInput(child as HTMLElement);
+      child.remove();
     }
-    cancelVoiceInput(area);
     area.replaceChildren(...nodes);
   }
   let actionSnapshot = "";
@@ -371,41 +441,61 @@ export function mountChat(id: string, project: string, observe: Watch) {
       }
       badge.append(document.createTextNode(state));
     }
-    const serial = JSON.stringify(data.messages);
-    if (serial !== rendered) {
-      const open = new Set(
-        [...log.querySelectorAll("details[open]")].map((d) => {
-          const parent = d.closest("[data-message-id]");
-          return (
-            parent?.getAttribute("data-message-id") +
-            "|" +
-            d.firstElementChild?.textContent
-          );
-        }),
-      );
-      const atBottom =
-        log.scrollHeight - log.scrollTop - log.clientHeight < 100;
-      log.replaceChildren(
-        ...(data.messages.length
-          ? data.messages.flatMap(messageRows)
-          : [node("p", "Relace zatím neobsahuje zprávy.")]),
-      );
-      for (const d of log.querySelectorAll<HTMLDetailsElement>("details"))
-        if (
-          open.has(
-            d.closest("[data-message-id]")?.getAttribute("data-message-id") +
-              "|" +
-              d.firstElementChild?.textContent,
-          )
-        )
-          d.open = true;
-      if (atBottom || !rendered) log.scrollTop = log.scrollHeight;
-      rendered = serial;
+    const last = data.messages.at(-1);
+    tools.update(
+      data.todos,
+      working,
+      working &&
+        last?.info.role === "assistant" &&
+        (!data.activeTurnId || last.info.id === data.activeTurnId)
+        ? last.parts
+        : [],
+    );
+    const previous = data.messages.findLast((m) => m.info.role === "user");
+    lastPrompt = previous ? messageText(previous) : "";
+    const follow = nearBottom() || !cache.size;
+    const keep = new Set<string>();
+    let cursor = log.firstChild;
+    for (const message of data.messages) {
+      const key = message.info.role + ":" + message.info.id;
+      keep.add(key);
+      const signature = JSON.stringify(message);
+      let entry = cache.get(key);
+      if (entry?.signature !== signature) {
+        const rows = messageRows(
+          message,
+          composer.insert,
+          tools.show,
+          Boolean(data.archived),
+        );
+        const opened = Array.from(
+          entry?.rows[0]?.querySelectorAll("details") ?? [],
+          (item) => item.open,
+        );
+        rows[0]
+          ?.querySelectorAll("details")
+          .forEach((item, index) => (item.open = opened[index] ?? false));
+        entry = { signature, rows };
+        cache.set(key, entry);
+      }
+      for (const row of entry.rows) {
+        if (row === cursor) cursor = row.nextSibling;
+        else log.insertBefore(row, cursor);
+      }
     }
+    while (cursor) {
+      const next = cursor.nextSibling;
+      cursor.remove();
+      cursor = next;
+    }
+    for (const key of cache.keys()) if (!keep.has(key)) cache.delete(key);
+    if (!data.messages.length)
+      log.append(node("p", "Relace zatím neobsahuje zprávy."));
+    if (follow) log.scrollTop = log.scrollHeight;
+    jump.hidden = nearBottom();
     const actions = JSON.stringify([
       data.permissions,
       data.questions,
-      data.todos,
       data.queue,
     ]);
     if (actions !== actionSnapshot) {
@@ -436,7 +526,7 @@ export function mountChat(id: string, project: string, observe: Watch) {
         await action(mode, { prompt: draft, ...options });
         promptOptions.submitted(options);
       }
-      if (prompt.value === draft) prompt.value = "";
+      if (prompt.value === draft) composer.clear();
       if (mode === "prompt") {
         active = true;
         queuedUntil = Date.now() + 5000;
