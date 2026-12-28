@@ -1,0 +1,25 @@
+#terminal-screen {
+  margin: 0.8rem 0;
+  min-height: clamp(14rem, 54dvh, 40rem);
+  height: clamp(14rem, 54dvh, 40rem);
+  min-width: 0;
+  background: #152017;
+  padding: 0.55rem;
+  border-radius: 0.6rem;
+}
+#terminal-screen .xterm {
+  height: 100%;
+}
+.terminal-command {
+  display: grid;
+  gap: 0.45rem;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.terminal-command label {
+  grid-column: 1/-1;
+}
+.terminal-command input {
+  width: 100%;
+  min-width: 0;
+}

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { generateKeyPair, SignJWT, createLocalJWKSet, exportJWK } from "jose";
 import type { AstroCookies, APIContext } from "astro";
 import { GET as gate } from "../src/pages/api/gate";
-import { config } from "../src/modules/WorkspaceModule/server/config";
+import { config } from "../src/modules/CoreModule/server/config";
 import { POST } from "../src/pages/api/login";
 import {
   issueChallenge,
@@ -15,18 +15,18 @@ import {
   login,
   session,
   logout,
-} from "../src/modules/WorkspaceModule/server/sessions";
+} from "../src/modules/AuthModule/server/sessions";
 import {
   authorizeGoogle,
   linkedAccount,
   verifyGoogle,
   googleLogin,
-} from "../src/modules/WorkspaceModule/server/google";
+} from "../src/modules/AuthModule/server/google";
 import {
   checkPassword,
   checkAccess,
   readCredentials,
-} from "../src/modules/WorkspaceModule/server/access";
+} from "../src/modules/AuthModule/server/access";
 
 function jar() {
   const values = new Map<string, string>();
@@ -60,7 +60,7 @@ test("A Google session survives a process restart and logout revokes it on disk"
         "--input-type=module",
         "-e",
         `import { readFileSync } from "node:fs";
-      import { session } from "./src/modules/WorkspaceModule/server/sessions.ts";
+      import { session } from "./src/modules/AuthModule/server/sessions.ts";
       const { token, now } = JSON.parse(readFileSync(0, "utf8"));
       Date.now = () => now;
       const cookies = { get: () => ({ value: token }) };

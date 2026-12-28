@@ -1,8 +1,8 @@
 import { defineMiddleware } from "astro:middleware";
-import { config } from "./modules/WorkspaceModule/server/config";
-import { checkAccess } from "./modules/WorkspaceModule/server/access";
-import { session } from "./modules/WorkspaceModule/server/sessions";
-import { startPromptQueue } from "./modules/WorkspaceModule/server/workspace";
+import { config } from "./modules/CoreModule/server/config";
+import { checkAccess } from "./modules/AuthModule/server/access";
+import { session } from "./modules/AuthModule/server/sessions";
+import { startPromptQueue } from "./modules/SessionModule/server/workspace";
 
 export const onRequest = defineMiddleware(
   async ({ request, url, clientAddress, cookies, redirect }, next) => {

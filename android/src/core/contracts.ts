@@ -1,12 +1,6 @@
+import type {Status} from "../../../shared/workspace";
+export type {Status,Project,Session,SessionRow,ChatMessage as Message,Permission,Question,Detail} from "../../../shared/workspace";
 export interface Credentials { origin: string; username: string; password: string }
-export interface Project { id: string; name: string; relative: string; directory: string }
-export type Status = 'busy' | 'retry' | 'idle';
-export interface Session { id: string; title: string; directory: string; time?: { created?: number; updated?: number } }
-export interface SessionRow extends Session { projectId: string; projectName: string; status: Status }
-export interface Message { info: {id:string;role:string;modelID?:string;time?:{created?:number};error?:unknown}; parts: Record<string,unknown>[] }
-export interface Permission { id:string; permission:string; patterns?:string[] }
-export interface Question { id:string; questions: { question:string; header?:string; multiple?:boolean; custom?:boolean; options:{label:string;description?:string}[] }[] }
-export interface Detail { session:Session; messages:Message[]; nextCursor:string|null; status:{type:Status}; permissions:Permission[]; questions:Question[]; todos:unknown }
 export const running=(status:Status)=>status==='busy'||status==='retry';
 export const statusText=(status:Status)=>status==='busy'?'Běží':status==='retry'?'Opakuje se':'Neaktivní';
 

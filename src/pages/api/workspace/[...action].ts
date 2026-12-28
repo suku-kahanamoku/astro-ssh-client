@@ -1,19 +1,19 @@
 import type { APIRoute } from "astro";
-import { WorkspaceError } from "../../../modules/WorkspaceModule/contracts";
+import { WorkspaceError } from "../../../modules/CoreModule/contracts";
 import {
   apiError,
   checkLocalRequest,
   json,
   readJson,
-} from "../../../modules/WorkspaceModule/server/http";
-import { openaiLogin } from "../../../modules/WorkspaceModule/server/openai";
-import { workspace } from "../../../modules/WorkspaceModule/server/workspace";
+} from "../../../modules/CoreModule/server/http";
+import { openaiLogin } from "../../../modules/CodexModule/server/openai";
+import { workspace } from "../../../modules/SessionModule/server/workspace";
 import {
   streamTerminal,
   terminalAction,
-} from "../../../modules/WorkspaceModule/server/terminal";
-import { events } from "../../../modules/WorkspaceModule/server/events";
-import { withProjectChangeCounts } from "../../../modules/WorkspaceModule/server/connection";
+} from "../../../modules/TerminalModule/server/terminal";
+import { events } from "../../../modules/CodexModule/server/events";
+import { withProjectChangeCounts } from "../../../modules/ProjectModule/server/connection";
 
 export const ALL: APIRoute = async ({ request, params, url }) => {
   try {

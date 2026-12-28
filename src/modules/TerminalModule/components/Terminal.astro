@@ -1,0 +1,62 @@
+---
+import "../styles/terminal.css";
+---
+
+<section class="workspace-card terminal-panel">
+  <div class="panel-heading">
+    <>
+      <h2>Terminál</h2>
+      <span id="terminal-status" class="badge" role="status"> Odpojený </span>
+    </>
+  </div>
+  <div class="terminal-controls">
+    <>
+      <button id="terminal-start" class="btn btn-primary" disabled>
+        Připojit terminál
+      </button>
+      <button id="terminal-interrupt" class="btn btn-outline" disabled>
+        Ctrl+C
+      </button>
+      <button id="terminal-close" class="btn btn-outline" disabled>
+        Ukončit shell
+      </button>
+    </>
+  </div>
+  <div id="terminal-screen" aria-label="Interaktivní terminál projektu" hidden>
+  </div>
+  <form id="terminal-command-form" class="terminal-command" hidden>
+    <>
+      <label for="terminal-command">Příkaz</label>
+      <input
+        id="terminal-command"
+        class="input"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="git status"
+      />
+      <button type="submit" class="btn btn-outline"> Spustit </button>
+    </>
+  </form>
+</section>
+<script>
+  import { api, element, showError } from "../../CoreModule/client/api";
+  import { connection } from "../../CoreModule/client/connection";
+  import type { Project } from "../../CoreModule/contracts";
+
+  async function start() {
+    const id = element("workspace-view")?.dataset.id;
+    if (!id || !document.getElementById("terminal-screen")) return;
+    try {
+      const p = await api<Project>("projects/" + encodeURIComponent(id));
+      element("workspace-title").textContent = p.name;
+      element("workspace-description").textContent = p.directory;
+      const { mountTerminal } = await import("../client/terminal");
+      mountTerminal(p.id);
+      connection(true);
+    } catch (e) {
+      connection(false);
+      showError("workspace-error", e);
+    }
+  }
+  void start();
+</script>

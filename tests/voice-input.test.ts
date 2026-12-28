@@ -4,7 +4,7 @@ import {
   cancelVoiceInput,
   dictationInsertion,
   mountVoiceInput,
-} from "../src/modules/WorkspaceModule/client/voice-input";
+} from "../src/modules/ChatModule/client/voice-input";
 
 test("Dictation inserts text at the cursor with spacing and honors the field limit", () => {
   assert.equal(dictationInsertion("A B", 1, 1, " hlasem ", 10), " hlasem");

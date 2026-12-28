@@ -1,0 +1,63 @@
+#project-list .workspace-table {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 4.5rem;
+}
+.project-actions svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.project-actions [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.project-change-count {
+  margin-inline-start: 0.3rem;
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 42rem) {
+  #project-list.table-shell {
+    overflow: visible;
+  }
+  #project-list .workspace-table,
+  #project-list tbody {
+    display: block;
+  }
+  #project-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  #project-list tbody tr {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: 0.6rem;
+  }
+  #project-list tbody td {
+    padding: 0;
+    min-width: 0;
+  }
+  #project-list tbody td:first-child {
+    font-weight: 650;
+  }
+  #project-list .project-actions {
+    justify-content: flex-end;
+    gap: 0.45rem;
+  }
+  #project-list .project-actions a {
+    width: 44px;
+    height: 44px;
+  }
+  #project-list .project-change-count {
+    margin-inline: 0;
+  }
+}

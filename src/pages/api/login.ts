@@ -1,24 +1,24 @@
 import type { APIRoute } from "astro";
-import { WorkspaceError } from "../../modules/WorkspaceModule/contracts";
+import { WorkspaceError } from "../../modules/CoreModule/contracts";
 import {
   checkLocalRequest,
   readJson,
   json,
   apiError,
-} from "../../modules/WorkspaceModule/server/http";
-import { config } from "../../modules/WorkspaceModule/server/config";
-import { checkPassword } from "../../modules/WorkspaceModule/server/access";
+} from "../../modules/CoreModule/server/http";
+import { config } from "../../modules/CoreModule/server/config";
+import { checkPassword } from "../../modules/AuthModule/server/access";
 import {
   configureClient,
   googleLogin,
-} from "../../modules/WorkspaceModule/server/google";
+} from "../../modules/AuthModule/server/google";
 import {
   login,
   logout,
   session,
   consumeChallenge,
-} from "../../modules/WorkspaceModule/server/sessions";
-import { needsChatGPT } from "../../modules/WorkspaceModule/server/openai";
+} from "../../modules/AuthModule/server/sessions";
+import { needsChatGPT } from "../../modules/CodexModule/server/openai";
 
 export const POST: APIRoute = async ({ request, cookies }) => {
   try {

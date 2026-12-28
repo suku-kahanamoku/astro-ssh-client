@@ -1,19 +1,16 @@
 ---
 import "../styles/global.css";
-import "../modules/WorkspaceModule/workspace.css";
+import "../modules/UIModule/styles/workspace.css";
 import ThemeInit from "../modules/UIModule/components/ThemeInit.astro";
-import { readCredentials } from "../modules/WorkspaceModule/server/access";
+import { readCredentials } from "../modules/AuthModule/server/access";
 import {
   configuredClient,
   ownerEmail,
   linkedAccount,
-} from "../modules/WorkspaceModule/server/google";
-import {
-  session,
-  issueChallenge,
-} from "../modules/WorkspaceModule/server/sessions";
-import { config } from "../modules/WorkspaceModule/server/config";
-import gateway from "../modules/WorkspaceModule/client/gateway.html?raw";
+} from "../modules/AuthModule/server/google";
+import { session, issueChallenge } from "../modules/AuthModule/server/sessions";
+import { config } from "../modules/CoreModule/server/config";
+import gateway from "../modules/AuthModule/client/gateway.html?raw";
 if (!config.managed) readCredentials();
 const current = session(Astro.cookies, Astro.request);
 const account = linkedAccount();
@@ -147,7 +144,7 @@ const nonce =
       </section>
     </main>
     <script>
-      import "../modules/WorkspaceModule/client/login";
+      import "../modules/AuthModule/client/login";
     </script>
   </body>
 </html>

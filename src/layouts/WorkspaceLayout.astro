@@ -1,10 +1,11 @@
 ---
 import "../styles/global.css";
-import "../modules/WorkspaceModule/workspace.css";
+import "../modules/UIModule/styles/workspace.css";
+import Notifications from "../modules/UIModule/components/Notifications";
 import ThemeInit from "../modules/UIModule/components/ThemeInit.astro";
 import ThemeToggle from "../modules/UIModule/components/ThemeToggle.astro";
-import { config } from "../modules/WorkspaceModule/server/config";
-import { linkedAccount } from "../modules/WorkspaceModule/server/google";
+import { config } from "../modules/CoreModule/server/config";
+import { linkedAccount } from "../modules/AuthModule/server/google";
 const linked = config.managed || linkedAccount();
 interface Props {
   title: string;
@@ -99,7 +100,11 @@ const nav = [
     >
       <slot />
     </main>
+    <Notifications client:load />
     <script>
+      import { toast } from "../modules/UIModule/providers/notifications";
+      if (document.querySelector('[data-view="missing"]'))
+        document.getElementById("connection-status")!.hidden = true;
       document
         .getElementById("session-menu")
         ?.addEventListener("click", (event) => {
@@ -126,7 +131,7 @@ const nav = [
           }
           location.replace("/login");
         } catch {
-          window.alert("Odhlášení se nezdařilo. Zkus to znovu.");
+          toast.error("Odhlášení se nezdařilo. Zkus to znovu.");
         }
       });
       window.addEventListener("pageshow", (e) => {

@@ -120,3 +120,25 @@ sudo install -m 0644 ssh-client.html /opt/workspace-gateway/paths/ssh-client.htm
 
 Brána předává požadavky pouze po přihlášení přes autorizovaný Google účet.
 Webové rozhraní a lokální socket Codexu nejsou přístupné z veřejné sítě přímo.
+
+## Struktura aplikace
+
+Astro zpracovává stránky a HTTP rozhraní. Interaktivní části jsou React komponenty načítané podle otevřené stránky. Složka `src/modules` rozděluje odpovědnosti podle funkcí.
+
+| Modul           | Odpovědnost                                             |
+| --------------- | ------------------------------------------------------- |
+| CoreModule      | Konfigurace, HTTP, validace, obnova dat přes SSE        |
+| AuthModule      | Přihlášení do konzole, Google a relace prohlížeče       |
+| CodexModule     | JSON-RPC, účet Codexu, katalog modelů a schvalování     |
+| SessionModule   | Seznam relací, archiv, průběh požadavků a trvalá fronta |
+| ChatModule      | Historie, editor, diktování a výsuvný panel nástrojů    |
+| DashboardModule | Přehled práce a statistik                               |
+| ProjectModule   | Vyhledání projektů, Git a odkazy na projekty            |
+| TerminalModule  | Připojení k shellu, stream a xterm                      |
+| UIModule        | Motiv, společné styly, potvrzování a oznámení           |
+
+Sdílené typy v `shared/workspace.ts` používají web i Expo klient. Soubor musí zůstat nezávislý na DOM, Node.js a React Native. Přihlašovací údaje a práce se souborovým systémem patří do serverových modulů. Přístup k relaci ověřuje server i při načítání starších zpráv a detailů nástrojů.
+
+Web načítá posledních 40 zpráv. Starší stránky načítá na vyžádání přes `before`. Živé aktualizace slučuje podle role a identifikátoru zprávy. Odeslání, Steer a fronta se po výpadku automaticky neopakují.
+
+Po změně kontraktů spusť `npm test`, `npm run check`, `npm --prefix android test` a `npm --prefix android run check`. Mobilní závislosti nainstaluj pomocí `npm --prefix android ci`, které vygeneruje také HTML terminálu.

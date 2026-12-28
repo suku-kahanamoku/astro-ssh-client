@@ -1,3 +1,4 @@
+import { chatMessages } from "../src/modules/SessionModule/server/transcript";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,13 +8,10 @@ import assert from "node:assert/strict";
 import {
   discoverProjects,
   groupSessions,
-} from "../src/modules/WorkspaceModule/contracts";
-import {
-  createWorkspace,
-  chatMessages,
-} from "../src/modules/WorkspaceModule/server/workspace";
-import { checkLocalRequest } from "../src/modules/WorkspaceModule/server/http";
-import { changedFileCount } from "../src/modules/WorkspaceModule/server/connection";
+} from "../src/modules/CoreModule/contracts";
+import { createWorkspace } from "../src/modules/SessionModule/server/workspace";
+import { checkLocalRequest } from "../src/modules/CoreModule/server/http";
+import { changedFileCount } from "../src/modules/ProjectModule/server/connection";
 
 test("Project changes count staged, unstaged, untracked and renamed files once without changing the index", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "workspace-changes-"));
@@ -595,4 +593,31 @@ test("Turn activity separates command and file details from final answers and ve
   await assert.rejects(app.activity(id, repo.id, "absent"), { status: 404 });
   await assert.rejects(app.activity(id, "other", "first"), { status: 404 });
   assert.equal(chatMessages({ ...thread, turns })[0].parts[0].text, "Done");
+});
+
+test("Paged session history joins exactly at the cursor and rejects invalid cursors", async () => {
+  const turns = Array.from({ length: 45 }, (_, i) => ({
+    id: "turn" + i,
+    items: [{ type: "agentMessage", phase: "final_answer", text: "answer" }],
+  }));
+  const app = createWorkspace(
+    async () => ({ thread: { ...thread, turns } }),
+    async () => [repo],
+    root,
+  );
+  const latest = await app.detail(id, repo.id, { limit: 40 });
+  assert.equal(latest.nextCursor, "turn5");
+  const older = await app.detail(id, repo.id, {
+    limit: 40,
+    before: latest.nextCursor!,
+  });
+  assert.equal(older.nextCursor, null);
+  assert.deepEqual(
+    [...older.messages, ...latest.messages],
+    (await app.detail(id, repo.id)).messages,
+  );
+  await assert.rejects(
+    app.detail(id, repo.id, { limit: 40, before: "invalid" }),
+    { status: 400 },
+  );
 });

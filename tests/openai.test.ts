@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCodexLogin } from "../src/modules/WorkspaceModule/server/openai";
+import { createCodexLogin } from "../src/modules/CodexModule/server/openai";
 
 const fake = {
   type: "chatgptDeviceCode",

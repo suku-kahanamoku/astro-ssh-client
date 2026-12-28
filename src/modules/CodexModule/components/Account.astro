@@ -1,0 +1,46 @@
+<section id="openai" class="workspace-card" hidden>
+  <div class="workspace-form-actions">
+    <button type="button" class="btn btn-outline btn-sm" id="openai-start">
+      Přihlásit Codex přes ChatGPT
+    </button>
+    <span id="openai-status" role="status"> Ověřuji účet Codexu… </span>
+  </div>
+  <div id="openai-grant" hidden>
+    <p>
+      Zadej tento jednorázový kód jen na stránce OpenAI a potvrď připojení
+      Codexu. Po potvrzení se vrať do této karty.
+    </p>
+    <div class="workspace-form-actions">
+      <code class="text-xl font-bold select-all" id="openai-code"></code>
+      <a
+        class="btn btn-primary btn-sm"
+        id="openai-link"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Otevřít přihlášení OpenAI ↗
+      </a>
+      <button type="button" class="btn btn-ghost btn-sm" id="openai-cancel">
+        Zrušit kód
+      </button>
+    </div>
+  </div>
+  <p class="text-sm mt-2">
+    Přístup zůstane uložený na Contabu. Pokud se při potvrzení zobrazí výzva
+    „Enable device code sign-in“, otevři{" "}
+    <a
+      class="link"
+      href="https://chatgpt.com/#settings/Security"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      ChatGPT → Nastavení → Zabezpečení
+    </a>
+    , povol přihlášení kódem zařízení a pak potvrď kód zde zobrazený.
+  </p>
+  <p id="openai-error" class="form-error" role="alert" hidden></p>
+</section>
+<script>
+  import { mountOpenAI } from "../client/openai";
+  mountOpenAI();
+</script>

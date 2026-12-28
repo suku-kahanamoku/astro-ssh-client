@@ -1,0 +1,55 @@
+@media (max-width: 42rem) {
+  .table-shell .session-table {
+    display: block;
+    min-width: 0;
+  }
+  .session-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .session-table tbody {
+    display: block;
+  }
+  .session-table .clickable-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name remove" "project remove" "updated status";
+    align-items: center;
+    padding-block: 0.7rem;
+    gap: 0.3rem;
+  }
+  .session-table .clickable-row td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 0;
+  }
+  .session-table td:first-child {
+    grid-area: name;
+  }
+  .session-table td:nth-child(2) {
+    grid-area: project;
+  }
+  .session-table td:nth-child(3) {
+    grid-area: status;
+    justify-self: end;
+  }
+  .session-table td:nth-child(4) {
+    grid-area: updated;
+    font-size: 0.8rem;
+  }
+  .workspace-table.session-table:has(.delete-session) tr > td:last-child {
+    grid-area: remove;
+    position: static;
+    width: auto;
+  }
+  .session-table .delete-session {
+    min-width: 44px;
+    padding: 0.5rem;
+  }
+  .session-table .delete-label {
+    display: none;
+  }
+}

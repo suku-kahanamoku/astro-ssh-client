@@ -13,9 +13,9 @@ import {
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { discoverProjects } from "../src/modules/WorkspaceModule/contracts";
-import { workspaceConfig } from "../src/modules/WorkspaceModule/server/config";
-import { localProjects } from "../src/modules/WorkspaceModule/server/projects";
+import { discoverProjects } from "../src/modules/CoreModule/contracts";
+import { workspaceConfig } from "../src/modules/CoreModule/server/config";
+import { localProjects } from "../src/modules/ProjectModule/server/projects";
 
 test("the two paths select local Codex without a default SSH host", () => {
   const local = workspaceConfig({
