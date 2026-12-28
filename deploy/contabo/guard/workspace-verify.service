@@ -1,0 +1,8 @@
+[Unit]
+Description=Verify workspace privilege separation and access controls
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/workspace-guard/verify
+TimeoutStartSec=100

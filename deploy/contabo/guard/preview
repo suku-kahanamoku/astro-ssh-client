@@ -62,11 +62,6 @@ case "$action" in
     mv -T "$stage/root" "$cache"
     printf '%s\n' "$revision" > "$stamp"
     ;;
-  prepare)
-    # Adopt only a newly staged tree after checking its revision externally.
-    [[ -d $cache && ! -L $cache && $(stat -c %U "$cache") = "$user" && ! -e $base/.$name-ready ]]
-    runuser -u ubuntu -- git -C "$project" rev-parse HEAD > "$base/.$name-ready"
-    ;;
   install)
     if ! id "$user" >/dev/null 2>&1; then
       useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
@@ -108,7 +103,12 @@ CONF
     # Keep Astro's file watching for live source edits. Build products and
     # writable caches stay inside the disposable copy.
     if [[ $name = astro-* && -d $project/src && ! -L $project/src ]]; then
-      echo "BindReadOnlyPaths=$project/src" >> "$dropin"
+      # Never widen the checkout permissions to serve owner-only source.
+      if [[ -n $(find "$project/src" \( -type f ! -perm -004 -o -type d ! -perm -005 \) -print -quit) ]]; then
+        echo "BindReadOnlyPaths=$cache/src:$project/src" >> "$dropin"
+      else
+        echo "BindReadOnlyPaths=$project/src" >> "$dropin"
+      fi
     fi
     systemctl daemon-reload
     ;;

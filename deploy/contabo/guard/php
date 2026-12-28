@@ -1,0 +1,23 @@
+#!/bin/bash
+# Keep the existing Apache processes, sessions and writable data mounts.
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+cd /opt/collegas-is-app
+if [[ -e compose.override.yaml ]]; then cmp compose.override.yaml "$here/php.override.yaml"; fi
+docker compose -f compose.yaml -f "$here/php.override.yaml" config --format json | python3 -c '
+import json,sys
+m={v["target"]:v for v in json.load(sys.stdin)["services"]["app"]["volumes"]}
+root="/var/www/html"
+assert m[root]["source"]=="/home/workspace/php/is" and m[root]["read_only"]
+for target in ("data","temp","log","www/compiled","www/pdf"):
+    assert not m[root+"/"+target].get("read_only",False)
+'
+pid=$(docker inspect -f '{{.State.Pid}}' collegas-is-app)
+[[ $pid -gt 1 ]]
+[[ $(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/www/html"}}{{.Source}}{{end}}{{end}}' collegas-is-app) = /home/workspace/php/is ]]
+# Only the container's own private bind mount may be remounted.
+[[ $(readlink "/proc/$pid/ns/mnt") != "$(readlink /proc/self/ns/mnt)" ]]
+awk '$5=="/var/www/html" && $0 !~ / shared:/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo"
+install -m 0644 "$here/php.override.yaml" compose.override.yaml
+nsenter -t "$pid" -m -r -w -- /bin/mount -o remount,bind,ro /var/www/html /var/www/html
+awk '$5=="/var/www/html" && $6~/^ro,/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo"

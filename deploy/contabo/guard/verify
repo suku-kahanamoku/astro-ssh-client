@@ -1,0 +1,42 @@
+#!/bin/bash
+# Report only service names and failed invariants, never content or credentials.
+set -uo pipefail
+failed=0
+fail() { echo "Check failed: $*" >&2; failed=1; }
+for name in astro-{collegas,df-admin,etymolog,ligos,pdfgen,prasentace,scaffold,sorry-jako,tram,zajeci} diamondfish zajeci-mock; do
+  unit=workspace-$name.service
+  if [[ $name = astro-* ]]; then unit=workspace-astro@$name.service; fi
+  systemctl is-active --quiet "$unit" || fail "$unit inactive"
+  group=$(systemctl show "$unit" -p ControlGroup --value)
+  if [[ -z $group || ! -s /sys/fs/cgroup$group/cgroup.procs && ! -f /sys/fs/cgroup$group/cgroup.procs ]]; then
+    fail "$unit has no running processes"; continue
+  fi
+  pid=$(head -n1 "/sys/fs/cgroup$group/cgroup.procs")
+  if [[ -z $pid || ! -r /proc/$pid/status ]]; then fail "$unit missing process"; continue; fi
+  [[ $(stat -c %u "/proc/$pid") = "$(id -u "wp-$name")" ]] || fail "$unit uid"
+  grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$pid/status" || fail "$unit privilege policy"
+  grep -q '/systemd/inaccessible/dir /run/codex-workspace ' "/proc/$pid/mountinfo" || fail "$unit runtime isolation"
+  [[ ! -e /proc/$pid/root/home/ubuntu && ! -e /proc/$pid/root/home/workspace/astro/astro-ssh-client ]] || fail "$unit home isolation"
+done
+for unit in workspace-firewall codex-workspace astro-ssh-client; do
+  systemctl is-active --quiet "$unit" || fail "$unit inactive"
+done
+[[ -S /run/codex-workspace/app.sock && $(stat -Lc %a /run/codex-workspace/app.sock) = 600 ]] || fail 'Codex socket'
+for chain in input forward; do
+  nft list chain inet workspace_guard "$chain" | grep -q 'counter .*drop' || fail "firewall $chain"
+done
+pid=$(docker inspect -f '{{.State.Pid}}' collegas-is-app)
+awk '$5=="/var/www/html" && $6~/^ro,/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo" || fail 'PHP source mount'
+check() {
+  local code
+  code=$(curl -sS --noproxy '*' --max-time 12 --resolve "sorry-jako.eu:$1:127.0.0.1" \
+      -o /dev/null -w '%{response_code}' "https://sorry-jako.eu:$1$2")
+  [[ $code = "$3" ]] || fail "port $1 $2 HTTP $code"
+}
+check 443 /test/mailpit/ 401
+check 443 /test/adminer/ 401
+check 443 /dev/ 200
+check 443 /test/ 200
+check 10443 /api/workspace/projects 401
+if [[ $failed = 0 ]]; then echo 'Workspace checks passed'; fi
+exit "$failed"
