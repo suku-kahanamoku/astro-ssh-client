@@ -59,6 +59,8 @@ pro vytváření sandboxů přiděluje výhradně službě Codexu.
 ```sh
 sudo install -m 0644 deploy/contabo/codex-workspace.apparmor /etc/apparmor.d/codex-workspace
 sudo apparmor_parser -r /etc/apparmor.d/codex-workspace
+sudo install -m 0644 deploy/contabo/codex-workspace.tmpfiles.conf /etc/tmpfiles.d/codex-workspace.conf
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/codex-workspace.conf
 sudo install -m 0644 deploy/contabo/codex-workspace.service astro-ssh-client.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now codex-workspace

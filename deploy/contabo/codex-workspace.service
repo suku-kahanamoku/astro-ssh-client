@@ -14,6 +14,8 @@ Environment=HOME=/home/ubuntu CODEX_HOME=/home/ubuntu/.codex
 Environment=PATH=/home/workspace/astro/astro-ssh-client/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 RuntimeDirectory=codex-workspace
 RuntimeDirectoryMode=0700
+# Keep the directory inode masked in running previews across daemon restarts.
+RuntimeDirectoryPreserve=yes
 UMask=0077
 ExecStart=/home/workspace/astro/astro-ssh-client/node_modules/.bin/codex app-server --listen unix:///run/codex-workspace/app.sock
 # After=codex-workspace.service must wait for the real socket behind the symlink.
