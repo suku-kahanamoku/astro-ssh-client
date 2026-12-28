@@ -8,7 +8,7 @@ for name in astro-{collegas,df-admin,etymolog,ligos,pdfgen,prasentace,scaffold,s
   if [[ $name = astro-* ]]; then unit=workspace-astro@$name.service; fi
   systemctl is-active --quiet "$unit" || fail "$unit inactive"
   group=$(systemctl show "$unit" -p ControlGroup --value)
-  if [[ -z $group || ! -s /sys/fs/cgroup$group/cgroup.procs && ! -f /sys/fs/cgroup$group/cgroup.procs ]]; then
+  if [[ -z $group || ! -f /sys/fs/cgroup$group/cgroup.procs ]]; then
     fail "$unit has no running processes"; continue
   fi
   pid=$(head -n1 "/sys/fs/cgroup$group/cgroup.procs")
@@ -26,7 +26,10 @@ for chain in input forward; do
   nft list chain inet workspace_guard "$chain" | grep -q 'counter .*drop' || fail "firewall $chain"
 done
 pid=$(docker inspect -f '{{.State.Pid}}' collegas-is-app)
-awk '$5=="/var/www/html" && $6~/^ro,/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo" || fail 'PHP source mount'
+awk '$5=="/var/www/html" && $6~/^ro,/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo" || {
+  echo "Restoring PHP read-only mount after container restart" >&2
+  /usr/local/lib/workspace-guard/php-mount || fail 'PHP source mount'
+}
 check() {
   local code
   code=$(curl -sS --noproxy '*' --max-time 12 --resolve "sorry-jako.eu:$1:127.0.0.1" \

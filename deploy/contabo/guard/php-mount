@@ -1,0 +1,13 @@
+#!/bin/bash
+# Older containers keep their original RW creation spec until Compose recreates
+# them. Reassert the same policy after Docker starts, without replacing sessions.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+pid=$(docker inspect -f '{{.State.Pid}}' collegas-is-app)
+[[ $pid =~ ^[0-9]+$ && $pid -gt 1 ]]
+[[ $(readlink "/proc/$pid/ns/mnt") != "$(readlink /proc/self/ns/mnt)" ]]
+[[ /home/workspace/php/is -ef /proc/$pid/root/var/www/html ]]
+awk '$5=="/var/www/html" && $0 !~ / shared:/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo"
+# Use the host mount binary. Never run container-supplied executables as root.
+mount -N "$pid" -i -n -o remount,bind,ro /var/www/html /var/www/html
+awk '$5=="/var/www/html" && $6~/^ro,/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo"

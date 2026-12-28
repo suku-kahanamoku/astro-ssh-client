@@ -12,12 +12,9 @@ assert m[root]["source"]=="/home/workspace/php/is" and m[root]["read_only"]
 for target in ("data","temp","log","www/compiled","www/pdf"):
     assert not m[root+"/"+target].get("read_only",False)
 '
-pid=$(docker inspect -f '{{.State.Pid}}' collegas-is-app)
-[[ $pid -gt 1 ]]
-[[ $(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/www/html"}}{{.Source}}{{end}}{{end}}' collegas-is-app) = /home/workspace/php/is ]]
-# Only the container's own private bind mount may be remounted.
-[[ $(readlink "/proc/$pid/ns/mnt") != "$(readlink /proc/self/ns/mnt)" ]]
-awk '$5=="/var/www/html" && $0 !~ / shared:/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo"
 install -m 0644 "$here/php.override.yaml" compose.override.yaml
-nsenter -t "$pid" -m -r -w -- /bin/mount -o remount,bind,ro /var/www/html /var/www/html
-awk '$5=="/var/www/html" && $6~/^ro,/ {ok=1} END{exit !ok}' "/proc/$pid/mountinfo"
+install -m 0755 "$here/php-mount" /usr/local/lib/workspace-guard/
+install -m 0644 "$here/workspace-php-mount.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable workspace-php-mount.service
+systemctl start workspace-php-mount.service

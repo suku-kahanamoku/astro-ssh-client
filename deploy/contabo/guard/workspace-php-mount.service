@@ -1,0 +1,16 @@
+[Unit]
+Description=Enforce read-only PHP checkout on existing Docker containers
+After=docker.service
+PartOf=docker.service
+StartLimitIntervalSec=180
+StartLimitBurst=4
+Before=workspace-verify.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/workspace-guard/php-mount
+Restart=on-failure
+RestartSec=20s
+
+[Install]
+WantedBy=docker.service
