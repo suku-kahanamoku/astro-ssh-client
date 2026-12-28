@@ -1,0 +1,24 @@
+# A dedicated table, never flush the host's other tables or Docker chains.
+table inet workspace_guard
+delete table inet workspace_guard
+table inet workspace_guard {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname != "eth0" return
+        ct state established,related accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        udp sport 67 udp dport 68 accept
+        udp sport 547 udp dport 546 accept
+        tcp dport { 22, 80, 443, 8443, 9443, 10443 } counter accept
+        limit rate 3/minute log prefix "workspace input denied "
+        counter drop
+    }
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname != "eth0" return
+        ct state established,related accept
+        ct status dnat meta l4proto tcp ct original proto-dst { 80, 443, 8443 } counter accept
+        limit rate 3/minute log prefix "workspace forward denied "
+        counter drop
+    }
+}

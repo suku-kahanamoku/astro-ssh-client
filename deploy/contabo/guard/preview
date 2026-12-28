@@ -1,0 +1,93 @@
+#!/bin/bash
+# Installed root-owned. Only accept the known systemd units, never caller paths.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+action=${1:?}
+unit=${2:?}
+case "$unit" in
+  workspace-astro@astro-{collegas,df-admin,etymolog,ligos,pdfgen,prasentace,scaffold,sorry-jako,tram,zajeci})
+    name=${unit#*@}; project=/home/workspace/astro/$name ;;
+  workspace-zajeci-mock) name=zajeci-mock; project=/home/workspace/astro/astro-zajeci ;;
+  workspace-diamondfish) name=diamondfish; project=/home/workspace/next/diamondfish ;;
+  *) exit 2 ;;
+esac
+user=wp-$name
+base=/var/cache/workspace-guard
+cache=$base/$name
+dropin=/etc/systemd/system/$unit.service.d/80-workspace-guard.conf
+guard=/usr/local/lib/workspace-guard
+[[ $EUID = 0 && -d $project && ! -L $project ]]
+case "$action" in
+  stage)
+    # Copy as the checkout owner, without executing project scripts. Never merge
+    # a new release into a tree that was writable by an old preview process.
+    cd /
+    stage=$(mktemp -d "$base/.stage-$name-XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    chmod 0711 "$stage"
+    mkdir "$stage/root"
+    chown ubuntu:ubuntu "$stage/root"
+    args=(--exclude=.git --exclude=graphify-out --exclude=.env --exclude='.env.*'
+      --exclude='.dev.vars*' --exclude=.npmrc --exclude=.ssh --exclude=.codex
+      --exclude=/.astro --exclude='/node_modules/.vite*' --exclude='/.wrangler/tmp')
+    if [[ $name = zajeci-mock ]]; then args+=(--exclude=/node_modules --exclude=/dist); fi
+    if [[ $name = astro-* ]]; then args+=(--exclude=/dist); fi
+    # Traverse the root-only parent via a trusted working directory.
+    cd "$stage/root"
+    runuser -u ubuntu -- /usr/bin/rsync -rlpt --safe-links --chmod=u+rwX "${args[@]}" "$project/" ./
+    cd /
+    chown -hR "$user:$user" "$stage/root"
+    chmod 0700 "$stage/root"
+    if [[ -d $cache ]]; then mv -T "$cache" "$stage/old"; fi
+    mv -T "$stage/root" "$cache"
+    ;;
+  install)
+    if ! id "$user" >/dev/null 2>&1; then
+      useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
+    fi
+    [[ $(id -Gn "$user") = "$user" && $(getent passwd "$user" | cut -d: -f7) = /usr/sbin/nologin ]]
+    install -d -m 0700 "$base"
+    install -d -m 0755 "$(dirname "$dropin")"
+    cat > "$dropin" <<CONF
+[Service]
+User=$user
+Group=$user
+Environment=HOME=/tmp/home XDG_CACHE_HOME=/tmp/cache
+UMask=0077
+TimeoutStartSec=240
+ExecStartPre=+$guard/preview stage $unit
+ProtectHome=tmpfs
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressDeny=127.0.0.21/32
+InaccessiblePaths=-/run/codex-workspace -/run/workspace-git.sock -/run/workspace-git-agent -/run/docker.sock -/run/containerd -/etc/workspace-guard -/var/backups
+BindPaths=$cache:$project
+ReadWritePaths=$project
+CONF
+    # Keep Astro's file watching for live source edits. Build products and
+    # writable caches stay inside the disposable copy.
+    if [[ $name = astro-* && -d $project/src && ! -L $project/src ]]; then
+      echo "BindReadOnlyPaths=$project/src" >> "$dropin"
+    fi
+    systemctl daemon-reload
+    ;;
+  undo)
+    rm -f "$dropin"
+    systemctl daemon-reload
+    systemctl reset-failed "$unit.service" 2>/dev/null || true
+    systemctl restart "$unit.service"
+    ;;
+  *) exit 2 ;;
+esac

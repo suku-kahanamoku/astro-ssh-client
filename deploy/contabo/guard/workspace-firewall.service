@@ -1,0 +1,17 @@
+[Unit]
+Description=Contabo public ingress and Docker publication policy
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Wants=network-pre.target
+Before=network-pre.target docker.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/workspace-guard/firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/workspace-guard/firewall.nft
+ExecStop=-/usr/sbin/nft delete table inet workspace_guard
+
+[Install]
+WantedBy=multi-user.target
