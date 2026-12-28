@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+cd /opt/workspace-gateway
+dst=/etc/workspace-guard/gateway
+override=compose.override.yaml
+# Do not replace an unrelated Compose override.
+if [[ -e $override ]]; then cmp "$here/$override" "$override"; fi
+test -s /opt/collegas-is-app/secrets/http.htpasswd
+test -s /opt/workspace-preview/config/preview.htpasswd
+candidate=$(mktemp -d /etc/workspace-guard/candidate.XXXXXXXX)
+trap 'rm -rf -- "$candidate"' EXIT
+python3 "$here/gateway.py" paths "$candidate"
+docker run --rm --network host --entrypoint nginx \
+  -v "$candidate:/etc/guard:ro" -v "$PWD/paths:/etc/nginx/workspace:ro" \
+  -v /opt/collegas-is-app/secrets/http.htpasswd:/run/adminer.htpasswd:ro \
+  -v /opt/workspace-preview/config/preview.htpasswd:/run/mailpit.htpasswd:ro \
+  nginx:1.28-alpine -c /etc/guard/nginx.conf -t
+if [[ ${1:-} = check ]]; then exit 0; fi
+test "${1:-}" = apply
+install -d -m 0700 "$dst"
+install -m 0600 "$candidate"/*.conf "$dst/"
+install -m 0644 "$here/$override" "$override"
+docker compose config -q
+docker compose up -d --no-deps paths
+docker compose exec -T paths nginx -c /etc/guard/nginx.conf -t
+docker compose exec -T paths nginx -c /etc/guard/nginx.conf -s reload

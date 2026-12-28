@@ -1,0 +1,7 @@
+services:
+  paths:
+    volumes:
+      - /etc/workspace-guard/gateway:/etc/guard:ro
+      - /opt/collegas-is-app/secrets/http.htpasswd:/run/adminer.htpasswd:ro
+      - /opt/workspace-preview/config/preview.htpasswd:/run/mailpit.htpasswd:ro
+    command: ["nginx", "-c", "/etc/guard/nginx.conf", "-g", "daemon off;"]
