@@ -5,7 +5,11 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 action=${1:?}
 unit=${2:?}
 case "$unit" in
-  workspace-astro@astro-{collegas,df-admin,etymolog,ligos,pdfgen,prasentace,scaffold,sorry-jako,tram,zajeci})
+  workspace-astro@astro-*)
+    case ${unit#*@astro-} in
+      collegas|df-admin|etymolog|ligos|pdfgen|prasentace|scaffold|sorry-jako|tram|zajeci) ;;
+      *) exit 2 ;;
+    esac
     name=${unit#*@}; project=/home/workspace/astro/$name ;;
   workspace-zajeci-mock) name=zajeci-mock; project=/home/workspace/astro/astro-zajeci ;;
   workspace-diamondfish) name=diamondfish; project=/home/workspace/next/diamondfish ;;
@@ -46,7 +50,7 @@ case "$action" in
       useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
     fi
     [[ $(id -Gn "$user") = "$user" && $(getent passwd "$user" | cut -d: -f7) = /usr/sbin/nologin ]]
-    install -d -m 0700 "$base"
+    install -d -m 0711 "$base"
     install -d -m 0755 "$(dirname "$dropin")"
     cat > "$dropin" <<CONF
 [Service]
