@@ -38,13 +38,40 @@ def config(source):
     source = replace_one(source, "proxy_set_header Host $host;", """proxy_set_header Host $host;
         proxy_set_header Cookie $preview_cookie;
         proxy_set_header Authorization $preview_authorization;""")
-    mail = "location ^~ /test/mailpit/ {"
-    source = replace_one(source, mail, mail + """
-            auth_basic "Workspace Mailpit";
-            auth_basic_user_file /run/mailpit.htpasswd;""")
-    source = replace_one(source, "location ~ ^/test/(is|adminer)/ {", """location ^~ /test/adminer/ {
-            auth_basic "Workspace Adminer";
-            auth_basic_user_file /run/adminer.htpasswd;
+    # The outer HTTPS proxy overwrites X-Real-IP. The login cookie is
+    # forwarded only to the loopback verifier, never to the tools.
+    gate = """
+        location = /_workspace_google {
+            internal;
+            proxy_pass http://127.0.0.21:4321/api/gate;
+            proxy_method GET;
+            proxy_pass_request_body off;
+            proxy_pass_request_headers off;
+            proxy_set_header Content-Length "";
+            proxy_set_header Host 127.0.0.1:4321;
+            proxy_set_header X-Workspace-Peer $http_x_real_ip;
+            proxy_set_header User-Agent $http_user_agent;
+            proxy_set_header Cookie $http_cookie;
+        }
+"""
+    for tool in ("mailpit", "adminer"):
+        gate += f"""
+        location @signin_{tool} {{
+            if ($request_method !~ ^(GET|HEAD)$) {{ return 401; }}
+            return 303 https://sorry-jako.eu:10443/login?next=/test/{tool}/;
+        }}
+"""
+
+    def protected(tool):
+        return f"""location ^~ /test/{tool}/ {{
+            if ($host != sorry-jako.eu) {{ return 303 https://sorry-jako.eu/test/{tool}/; }}
+            auth_request /_workspace_google;
+            error_page 401 = @signin_{tool};"""
+
+    source = replace_one(source, "location ^~ /test/mailpit/ {",
+                         gate + "        " + protected("mailpit"))
+    source = replace_one(source, "location ~ ^/test/(is|adminer)/ {",
+                         protected("adminer") + """
             proxy_pass http://127.0.0.1:18082;
             proxy_redirect off;
         }

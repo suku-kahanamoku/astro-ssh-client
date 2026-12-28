@@ -1,17 +1,27 @@
 import { WorkspaceError } from "../contracts";
 
-export function checkLocalRequest(request: Request) {
+// Astro may normalize the request URL to localhost even for loopback IPs.
+// Check the original Host against the listening port before comparing Origin.
+export function localOrigin(request: Request) {
   const url = new URL(request.url);
+  const names = ["127.0.0.1", "localhost", "[::1]"];
+  if (url.protocol !== "http:" || !names.includes(url.hostname)) return;
+  const host = request.headers.get("host") ?? url.host;
+  const port = url.port ? ":" + url.port : "";
+  if (names.some((name) => host === name + port)) return "http://" + host;
+}
+
+export function checkLocalRequest(request: Request) {
+  const origin = localOrigin(request);
   if (
-    url.protocol !== "http:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+    !origin ||
     /^(cross-site|same-site)$/.test(
       request.headers.get("sec-fetch-site") ?? "",
     ) ||
     (request.headers.has("origin") &&
-      request.headers.get("origin") !== url.origin) ||
+      request.headers.get("origin") !== origin) ||
     (!["GET", "HEAD"].includes(request.method) &&
-      request.headers.get("origin") !== url.origin)
+      request.headers.get("origin") !== origin)
   )
     throw new WorkspaceError(
       403,
@@ -21,12 +31,14 @@ export function checkLocalRequest(request: Request) {
 
 export async function readJson(
   request: Request,
+  maxBytes = 512_000,
 ): Promise<Record<string, unknown>> {
-  if (!request.headers.get("content-type")?.startsWith("application/json"))
+  const mediaType = request.headers.get("content-type")?.split(";", 1)[0];
+  if (mediaType?.trim().toLowerCase() !== "application/json")
     throw new WorkspaceError(415, "Očekávám JSON.");
   const reader = request.body?.getReader();
   if (!reader) throw new WorkspaceError(400, "Chybí tělo požadavku.");
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let size = 0,
     text = "";
   try {
@@ -34,7 +46,7 @@ export async function readJson(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 512_000)
+      if (size > maxBytes)
         throw new WorkspaceError(413, "Požadavek je příliš dlouhý.");
       text += decoder.decode(value, { stream: true });
     }

@@ -99,8 +99,12 @@ test("A failed read is never cached", async () => {
 test("Only a scoped SSE reader receives its own text, with gap detection and no duplicate appends", async () => {
   const signal = new AbortController();
   const base = updates.listenerCount("change");
-  const general = events(signal.signal).body!.getReader(),
-    scoped = events(signal.signal, "a").body!.getReader();
+  const general = events(
+      signal.signal,
+      undefined,
+      () => true,
+    ).body!.getReader(),
+    scoped = events(signal.signal, "a", () => true).body!.getReader();
   await Promise.all([general.read(), scoped.read()]);
   const delta = {
     type: "delta",

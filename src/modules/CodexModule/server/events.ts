@@ -7,7 +7,11 @@ import { updates } from "./codex";
 import { sse } from "../../CoreModule/server/http";
 
 const bytes = new TextEncoder();
-export function events(signal: AbortSignal, sessionId?: string) {
+export function events(
+  signal: AbortSignal,
+  sessionId: string | undefined,
+  authorized: () => boolean,
+) {
   let end = () => {};
   return sse(
     new ReadableStream<Uint8Array>(
@@ -33,7 +37,7 @@ export function events(signal: AbortSignal, sessionId?: string) {
             emit("event: change\ndata: " + JSON.stringify(event) + "\n\n");
           };
           const heartbeat = setInterval(
-            () => emit(": ping\n\n"),
+            () => (!authorized() ? end() : emit(": ping\n\n")),
             timeouts.heartbeat,
           );
           heartbeat.unref();

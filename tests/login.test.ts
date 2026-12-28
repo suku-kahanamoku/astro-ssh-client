@@ -274,3 +274,42 @@ test("Google verifies the issuer, audience, freshness, subject and nonce before 
   ])
     await assert.rejects(verify(bad));
 });
+
+test("Open browser streams stop on the heartbeat after logout", async (t) => {
+  const { events } = await import("../src/modules/CodexModule/server/events");
+  const { timeouts } = await import("../shared/api/workspace");
+  const { streamAccess } =
+    await import("../src/modules/AuthModule/server/sessions");
+  const cookies = jar();
+  login(cookies, request, "google");
+  const token = cookies.get("workspace_local")!.value;
+  const snapshot = jar();
+  snapshot.set("workspace_local", token);
+  const authorized = streamAccess(snapshot, request);
+  assert.equal(authorized(), true);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const reader = events(
+    new AbortController().signal,
+    undefined,
+    authorized,
+  ).body!.getReader();
+  assert.equal((await reader.read()).done, false);
+  t.mock.timers.tick(timeouts.heartbeat);
+  assert.equal((await reader.read()).done, false);
+  logout(cookies);
+  assert.equal(authorized(), false);
+  t.mock.timers.tick(timeouts.heartbeat);
+  assert.equal((await reader.read()).done, true);
+});
+
+test("Google sign-in can return only to the two fixed tool URLs", async () => {
+  const { toolReturn } =
+    await import("../src/modules/AuthModule/server/tool-return");
+  for (const name of ["mailpit", "adminer"]) {
+    const path = "/test/" + name + "/";
+    assert.equal(toolReturn(path), "https://sorry-jako.eu" + path);
+    assert.equal(toolReturn(path + "?next=other"), "");
+  }
+  for (const path of [null, "/ai", "//example.org", "/test/other/"])
+    assert.equal(toolReturn(path), "");
+});

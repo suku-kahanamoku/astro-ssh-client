@@ -37,6 +37,7 @@ export function metrics() {
         {
           requests: row.requests,
           errors: row.errors,
+          totalMs: row.milliseconds,
           maxMs: row.maxMs,
           meanMs: Math.round(row.milliseconds / row.requests),
         },

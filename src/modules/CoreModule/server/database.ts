@@ -103,7 +103,14 @@ export function database(directory: string) {
     db.exec(
       "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL",
     );
-    transaction(db, () => migrate(db, directory));
+    transaction(db, () => {
+      migrate(db, directory);
+      db.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
+        time INTEGER NOT NULL, ip TEXT NOT NULL, account TEXT NOT NULL,
+        method TEXT NOT NULL, success INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS login_time ON login_attempts(time);`);
+    });
     connections.set(directory, db);
     return db;
   } catch (error) {

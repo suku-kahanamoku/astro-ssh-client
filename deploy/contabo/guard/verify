@@ -48,8 +48,12 @@ check() {
       -o /dev/null -w '%{response_code}' "https://sorry-jako.eu:$1$2")
   [[ $code = "$3" ]] || fail "port $1 $2 HTTP $code"
 }
-check 443 /test/mailpit/ 401
-check 443 /test/adminer/ 401
+for tool in mailpit adminer; do
+  path="/test/$tool/"
+  result=$(curl -sS --noproxy '*' --max-time 12 --resolve sorry-jako.eu:443:127.0.0.1 \
+    -o /dev/null -w '%{response_code} %{redirect_url}' "https://sorry-jako.eu$path")
+  [[ "$result" = "303 https://sorry-jako.eu:10443/login?next=$path" ]] || fail "$tool Google redirect"
+done
 check 443 /dev/ 200
 check 443 /test/ 200
 check 10443 /api/workspace/projects 401

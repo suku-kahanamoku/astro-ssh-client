@@ -6,7 +6,7 @@ je připnutá v `package-lock.json`. Terminál používá PTY z `command/exec`.
 
 ## Lokální spuštění
 
-Vyžaduje Node.js 22.13+, npm, Git a Bash. Příkazy spouštěj v kořeni tohoto repozitáře.
+Vyžaduje Node.js 22.23.4+, npm, Git a Bash. Příkazy spouštěj v kořeni tohoto repozitáře.
 
 ```sh
 npm ci

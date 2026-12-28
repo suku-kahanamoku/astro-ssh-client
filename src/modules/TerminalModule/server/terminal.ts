@@ -1,3 +1,4 @@
+import { timeouts } from "../../../../shared/api/workspace";
 import { sse } from "../../CoreModule/server/http";
 import { randomUUID } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
@@ -105,6 +106,7 @@ export async function streamTerminal(
   projectId: string,
   id: string | null,
   signal: AbortSignal,
+  authorized: () => boolean,
 ) {
   const t = await terminals.get(projectId);
   if (!t || id !== t.id || !t.open)
@@ -120,6 +122,7 @@ export async function streamTerminal(
     {
       start(controller) {
         shutdown = () => {
+          signal.removeEventListener("abort", shutdown);
           clearInterval(heartbeat);
           if (t.listeners.delete(controller)) {
             try {
@@ -143,12 +146,12 @@ export async function streamTerminal(
             clearInterval(heartbeat);
             return;
           }
-          if ((controller.desiredSize ?? 0) <= 0) {
+          if (!authorized() || (controller.desiredSize ?? 0) <= 0) {
             shutdown();
             return;
           }
           controller.enqueue(encoder.encode(": heartbeat\n\n"));
-        }, 12_000);
+        }, timeouts.heartbeat);
         heartbeat.unref();
       },
       cancel() {

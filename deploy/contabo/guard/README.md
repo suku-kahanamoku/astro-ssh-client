@@ -12,7 +12,7 @@ Veřejně čitelný adresář src se připojuje z pracovní kopie jen pro čten�
 
 ## Brána a PHP
 
-Po změně původních pravidel brány v /opt/workspace-gateway spusť `./gateway check` a následně `./gateway apply`. Příkaz odvodí konfiguraci z aktuálních pravidel. Adminer používá stejné údaje jako rozhraní na portu 8443 a Mailpit jako rozhraní na portu 9443. Vždy načítej také compose.override.yaml, což je výchozí chování docker compose bez přepínače -f.
+Po změně původních pravidel brány v /opt/workspace-gateway spusť `./gateway check` a následně `./gateway apply`. Příkaz odvodí konfiguraci z aktuálních pravidel. Cesty `/test/adminer/` a `/test/mailpit/` na sorry-jako.eu ověřují relaci Google přes interní `/api/gate` konzole. Vnější proxy musí nastavit X-Real-IP podle adresy klienta. Původní cesty na portech 8443 a 9443 přesměruj na odpovídající adresy na https://sorry-jako.eu. Přihlášení do databáze spravuje Adminer. Vždy načítej také compose.override.yaml, což je výchozí chování docker compose bez přepínače -f.
 
 `./php` ponechá datové svazky zapisovatelné a připojí zdrojové soubory jen pro čtení. Do příštího vytvoření kontejneru se může původní režim v docker inspect lišit od skutečného připojení. Kontroluj mountinfo běžícího procesu. Po restartu Dockeru ochranu obnovuje workspace-php-mount.service.
 

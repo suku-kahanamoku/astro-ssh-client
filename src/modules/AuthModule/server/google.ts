@@ -105,6 +105,7 @@ export async function googleLogin(
   credential: unknown,
   nonce: string | undefined,
   passwordSession = false,
+  onVerified?: (email: string) => void,
 ) {
   const account = linkedAccount();
   const clientId = account?.clientId ?? configuredClient();
@@ -128,6 +129,7 @@ export async function googleLogin(
       "Google přihlášení se nepodařilo ověřit. Zkus to znovu.",
     );
   }
+  onVerified?.(identity.email);
   authorizeGoogle(identity, account, owner, passwordSession);
   if (!account) {
     writeFileSync(

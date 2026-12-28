@@ -4,6 +4,7 @@ import Sessions from "../modules/SessionModule/components/Sessions";
 import Chat from "../modules/ChatModule/components/Chat";
 import Dashboard from "../modules/DashboardModule/components/Dashboard";
 import Projects from "../modules/ProjectModule/components/Projects";
+import Server from "../modules/ServerModule/components/Server";
 import Terminal from "../modules/TerminalModule/components/Terminal.astro";
 import Account from "../modules/CodexModule/components/Account.astro";
 const project = Astro.url.searchParams.get("project") ?? "";
@@ -21,7 +22,9 @@ const view =
         ? id
           ? "project"
           : "projects"
-        : "missing";
+        : parts.length === 1 && section === "server"
+          ? "server"
+          : "missing";
 if (view === "missing") Astro.response.status = 404;
 const heading = {
   dashboard: "Dashboard",
@@ -29,6 +32,7 @@ const heading = {
   session: "Detail relace",
   projects: "Projekty",
   project: "Projektový terminál",
+  server: "Server",
   missing: "Stránka nenalezena",
 }[view];
 const eyebrow = {
@@ -37,6 +41,7 @@ const eyebrow = {
   session: "Codex",
   projects: "Workspace",
   project: "Workspace",
+  server: "Monitoring",
   missing: "Workspace",
 }[view];
 const descriptions = {
@@ -45,6 +50,7 @@ const descriptions = {
   session: "Zprávy, průběh a nástroje této konverzace.",
   projects: `Git projekty v adresáři ${config.root}.`,
   project: "Interaktivní shell v adresáři projektu.",
+  server: "Vytížení počítače, na kterém běží konzole, a historie přihlášení.",
   missing: "Zkontroluj adresu nebo se vrať na dashboard.",
 };
 ---
@@ -103,5 +109,6 @@ const descriptions = {
     {view === "session" && id && <Chat client:load id={id} project={project} />}
     {view === "projects" && <Projects client:load managed={config.managed} />}
     {view === "project" && <Terminal />}
+    {view === "server" && <Server client:load />}
   </div>
 </WorkspaceLayout>

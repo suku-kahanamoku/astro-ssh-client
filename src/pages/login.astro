@@ -9,6 +9,7 @@ import {
   linkedAccount,
 } from "../modules/AuthModule/server/google";
 import { session, issueChallenge } from "../modules/AuthModule/server/sessions";
+import { toolReturn } from "../modules/AuthModule/server/tool-return";
 import { config } from "../modules/CoreModule/server/config";
 import gateway from "../modules/AuthModule/client/gateway.html?raw";
 if (!config.managed) readCredentials();
@@ -19,7 +20,10 @@ const link =
   Astro.url.searchParams.has("link") &&
   current?.method === "password" &&
   !account;
-if (current && !link) return Astro.redirect("/ai", 303);
+const tool = config.managed
+  ? toolReturn(Astro.url.searchParams.get("next"))
+  : "";
+if (current && !link) return Astro.redirect(tool || "/ai", 303);
 const clientId = account?.clientId ?? configuredClient();
 // The public gateway must work while all console scripts and styles are locked.
 if (config.managed) {
@@ -30,7 +34,10 @@ if (config.managed) {
     );
   const challenge = issueChallenge(Astro.cookies, Astro.request);
   return new Response(
-    gateway.replace("__CLIENT__", clientId).replace("__NONCE__", challenge),
+    gateway
+      .replace("__CLIENT__", clientId)
+      .replace("__NONCE__", challenge)
+      .replace("__TOOL__", tool),
     {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     },

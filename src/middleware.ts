@@ -1,5 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import { config } from "./modules/CoreModule/server/config";
+import { localOrigin } from "./modules/CoreModule/server/http";
 import { checkAccess } from "./modules/AuthModule/server/access";
 import { session } from "./modules/AuthModule/server/sessions";
 import { startPromptQueue } from "./modules/SessionModule/server/workspace";
@@ -7,7 +8,7 @@ import { startPromptQueue } from "./modules/SessionModule/server/workspace";
 export const onRequest = defineMiddleware(
   async ({ request, url, clientAddress, cookies, redirect }, next) => {
     const local =
-      ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) &&
+      localOrigin(request) &&
       ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(clientAddress);
     if (!local)
       return new Response("Workspace běží pouze na místním počítači.", {
@@ -36,6 +37,11 @@ export const onRequest = defineMiddleware(
           )
         : redirect("/login?next=" + encodeURIComponent(path + url.search), 303);
     response.headers.set("Cache-Control", "no-store");
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    response.headers.set(
+      "Permissions-Policy",
+      "camera=(), microphone=(self), geolocation=()",
+    );
     response.headers.set("X-Frame-Options", "DENY");
     response.headers.set(
       "Referrer-Policy",

@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Menu,
   MessagesSquare,
+  Server,
   X,
 } from "lucide-react";
 import { Drawer } from "vaul";
@@ -12,6 +13,7 @@ const links = [
   { title: "Dashboard", href: "/", icon: LayoutDashboard },
   { title: "AI relace", href: "/ai", icon: MessagesSquare },
   { title: "Projekty", href: "/projects", icon: FolderGit2 },
+  { title: "Server", href: "/server", icon: Server },
 ];
 
 function Navigation({ section }: { section: string }) {

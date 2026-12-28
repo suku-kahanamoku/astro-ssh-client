@@ -1,7 +1,7 @@
 import type { AstroCookies } from "astro";
 import { createHash, randomBytes } from "node:crypto";
 import { database, transaction } from "../../CoreModule/server/database";
-import { stateDirectory } from "./access";
+import { checkAccess, stateDirectory } from "./access";
 import { config } from "../../CoreModule/server/config";
 import { linkedAccount, ownerEmail } from "./google";
 
@@ -144,4 +144,22 @@ export function consumeChallenge(
     return;
   challenges.delete(nonce);
   return nonce;
+}
+
+// Native clients authenticate with a header instead of a browser session.
+export function streamAccess(cookies: AstroCookies, request: Request) {
+  const native =
+    !config.managed &&
+    !request.headers.has("sec-fetch-site") &&
+    request.headers.has("authorization");
+  return () => {
+    try {
+      return (
+        (native && checkAccess(request.headers.get("authorization"))) ||
+        !!session(cookies, request)
+      );
+    } catch {
+      return false;
+    }
+  };
 }

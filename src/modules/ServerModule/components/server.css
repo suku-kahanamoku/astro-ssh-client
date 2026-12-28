@@ -1,0 +1,117 @@
+.server-view {
+  font-variant-numeric: tabular-nums;
+}
+.server-view .panel-heading > span,
+.server-pages,
+.server-note {
+  font-size: 0.875rem;
+  color: var(--theme-muted, #536157);
+}
+.server-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.server-note {
+  margin-top: 0.75rem;
+}
+.server-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 42rem);
+}
+.server-filters :is(.input, .select) {
+  width: 100%;
+}
+.server-summary {
+  display: flex;
+  gap: 0.5rem 1.6rem;
+  flex-wrap: wrap;
+  padding: 0.8rem;
+  border-radius: var(--radius-field);
+  background: var(--color-base-200);
+  font-size: 0.875rem;
+}
+.server-summary strong {
+  margin-left: 0.3rem;
+}
+@media (max-width: 42rem) {
+  .server-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .server-summary span {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+  }
+}
+.server-view .workspace-table {
+  min-width: 0;
+  text-align: right;
+}
+.server-view tr > :first-child {
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.server-view td,
+.server-view th {
+  padding: 0.8rem 0.55rem;
+}
+.server-view td {
+  overflow-wrap: anywhere;
+}
+.server-view td small {
+  display: block;
+  margin-top: 0.2rem;
+  white-space: nowrap;
+}
+.server-gauge {
+  display: inline-grid;
+  grid-template-columns: minmax(3rem, 9rem) 4rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+.server-gauge progress {
+  width: 100%;
+}
+@media (max-width: 56rem) {
+  .server-view .workspace-table,
+  .server-view tbody,
+  .server-view tr {
+    display: block;
+  }
+  .server-view thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .server-view tr {
+    padding-block: 0.5rem;
+  }
+  .server-view td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.25rem 0;
+    gap: 0.5rem;
+  }
+  .server-view td:first-child {
+    text-align: right;
+  }
+  .server-view td::before {
+    content: attr(data-label);
+    color: var(--theme-muted, #536157);
+    font-size: 0.8rem;
+    font-weight: 400;
+    flex-shrink: 0;
+  }
+  .server-gauge {
+    grid-template-columns: minmax(2rem, 7rem) 4rem;
+  }
+}

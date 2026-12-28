@@ -11,7 +11,7 @@ export function validated<T>(schema: ZodType<T>, raw: unknown): T {
   return result.data;
 }
 
-type Context = Pick<APIContext, "request" | "url" | "params"> & {
+type Context = Pick<APIContext, "request" | "url" | "params" | "cookies"> & {
   id: string;
   project: string | null;
 };
@@ -25,6 +25,7 @@ export function route(
       checkLocalRequest(ctx.request);
       response = await handler({
         request: ctx.request,
+        cookies: ctx.cookies,
         url: ctx.url,
         params: ctx.params,
         id: ctx.params.id ?? "",
