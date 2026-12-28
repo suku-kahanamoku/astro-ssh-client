@@ -4,6 +4,7 @@ import { SquareTerminal, MessagesSquare, ExternalLink } from "lucide-react";
 import { api } from "../../CoreModule/client/api";
 import { useWorkspace } from "../../CoreModule/hooks/useWorkspace";
 import type { Project, ProjectWithChanges } from "../../CoreModule/contracts";
+import { ProjectSelect } from "./ProjectSelect";
 import { Notice } from "../../UIModule/components/Notice";
 import { toast } from "../../UIModule/providers/notifications";
 // These paths are published by the Contabo preview gateway.
@@ -89,6 +90,7 @@ const load = (signal: AbortSignal) =>
   api<Project[]>("projects", undefined, signal);
 export default function Projects({ managed }: { managed: boolean }) {
   const { data, error } = useWorkspace(load, false);
+  const [selected, setSelected] = useState("");
   const [counts, setCounts] = useState(new Map<string, number | undefined>());
   useEffect(() => {
     if (!data?.length) return;
@@ -111,6 +113,14 @@ export default function Projects({ managed }: { managed: boolean }) {
     <section className="workspace-card">
       <div className="panel-heading">
         <h2>Git projekty</h2>
+        {!!data?.length && (
+          <ProjectSelect
+            id="project-filter"
+            projects={data}
+            value={selected}
+            onChange={setSelected}
+          />
+        )}
       </div>
       <Notice error={error} />
       <div
@@ -132,21 +142,23 @@ export default function Projects({ managed }: { managed: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {data.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>
-                    <code>{p.directory}</code>
-                  </td>
-                  <td>
-                    <Actions
-                      project={p}
-                      managed={managed}
-                      count={counts.get(p.id)}
-                    />
-                  </td>
-                </tr>
-              ))}
+              {data
+                .filter((p) => !selected || selected === p.id)
+                .map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.name}</td>
+                    <td>
+                      <code>{p.directory}</code>
+                    </td>
+                    <td>
+                      <Actions
+                        project={p}
+                        managed={managed}
+                        count={counts.get(p.id)}
+                      />
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         )}

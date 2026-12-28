@@ -1,3 +1,4 @@
+import { SearchSelect } from "../../UIModule/components/SearchSelect";
 import { effortLabels } from "../../CoreModule/contracts";
 import type { useModels } from "../hooks/useModels";
 export function PromptOptions({
@@ -8,36 +9,29 @@ export function PromptOptions({
   const { models, model, effort, levels, changeModel, changeEffort } = options;
   return (
     <div className="prompt-options">
-      <label>
-        Model
-        <select
-          id="prompt-model"
-          className="select select-sm"
-          value={model}
-          disabled={!models?.length}
-          onChange={(e) => changeModel(e.target.value)}
-        >
-          {!model && (
-            <option value="">
-              {!models
-                ? "Načítám modely…"
-                : models.length
-                  ? "Výchozí model"
-                  : "Modely nedostupné"}
-            </option>
-          )}
-          {model && !models?.some((m) => m.model === model) && (
-            <option disabled value={model}>
-              {model}
-            </option>
-          )}
-          {models?.map((m) => (
-            <option key={m.model} value={m.model}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SearchSelect
+        id="prompt-model"
+        label="Model"
+        compact
+        value={model}
+        disabled={!models?.length}
+        onChange={changeModel}
+        placeholder={
+          model ||
+          (!models
+            ? "Načítám modely…"
+            : models.length
+              ? "Výchozí model"
+              : "Modely nedostupné")
+        }
+        options={
+          models?.map((m) => ({
+            value: m.model,
+            label: m.name,
+            alias: m.model,
+          })) ?? []
+        }
+      />
       <label>
         Náročnost
         <select

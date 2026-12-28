@@ -2,7 +2,7 @@ import { Toaster } from "sonner";
 export default function Notifications() {
   return (
     <Toaster
-      position="top-right"
+      position="bottom-right"
       richColors
       closeButton
       visibleToasts={3}

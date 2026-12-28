@@ -1,6 +1,7 @@
 ---
 import "../styles/global.css";
 import "../modules/UIModule/styles/workspace.css";
+import SiteNav from "../modules/UIModule/components/SiteNav";
 import Notifications from "../modules/UIModule/components/Notifications";
 import ThemeInit from "../modules/UIModule/components/ThemeInit.astro";
 import ThemeToggle from "../modules/UIModule/components/ThemeToggle.astro";
@@ -12,11 +13,6 @@ interface Props {
   section: string;
 }
 const { title, section } = Astro.props;
-const nav = [
-  ["Dashboard", "/"],
-  ["AI relace", "/ai"],
-  ["Projekty", "/projects"],
-];
 ---
 
 <!doctype html>
@@ -53,29 +49,7 @@ const nav = [
             ></span
           >
         </a>
-        <button
-          id="session-menu"
-          type="button"
-          class="btn btn-ghost btn-sm"
-          aria-controls="workspace-nav workspace-status"
-          aria-expanded="false">Menu</button
-        >
-        <nav
-          id="workspace-nav"
-          aria-label="Hlavní navigace"
-          class="workspace-nav"
-        >
-          {
-            nav.map(([label, href]) => (
-              <a
-                href={href}
-                aria-current={section === href ? "page" : undefined}
-              >
-                {label}
-              </a>
-            ))
-          }
-        </nav>
+        <SiteNav client:load section={section} />
         <div id="workspace-status" class="workspace-status">
           <span id="connection-status" class="badge badge-outline" role="status"
             >Připojování…</span
@@ -105,15 +79,6 @@ const nav = [
       import { toast } from "../modules/UIModule/providers/notifications";
       if (document.querySelector('[data-view="missing"]'))
         document.getElementById("connection-status")!.hidden = true;
-      document
-        .getElementById("session-menu")
-        ?.addEventListener("click", (event) => {
-          const button = event.currentTarget as HTMLButtonElement;
-          button.setAttribute(
-            "aria-expanded",
-            String(button.getAttribute("aria-expanded") !== "true"),
-          );
-        });
       document.getElementById("logout")?.addEventListener("click", async () => {
         try {
           const result = await fetch("/api/login", {

@@ -2,13 +2,15 @@ import { element, showError } from "../../CoreModule/client/api";
 
 async function authenticate(body: Record<string, string>) {
   showError("error");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       redirect: "error",
-      signal: AbortSignal.timeout(15000),
+      signal: controller.signal,
     });
     if (response.status === 409 && body.method === "google") {
       location.reload();
@@ -29,6 +31,8 @@ async function authenticate(body: Record<string, string>) {
     );
   } catch (e) {
     showError("error", e);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

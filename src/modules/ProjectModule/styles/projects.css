@@ -61,3 +61,6 @@
     margin-inline: 0;
   }
 }
+.panel-heading .search-select {
+  width: min(100%, 24rem);
+}

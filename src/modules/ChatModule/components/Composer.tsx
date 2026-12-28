@@ -13,6 +13,7 @@ import {
   toast,
   errorText,
 } from "../../UIModule/providers/notifications";
+import { ProjectSelect } from "../../ProjectModule/components/ProjectSelect";
 import { Notice } from "../../UIModule/components/Notice";
 import { mountComposer } from "../client/composer";
 import { cancelVoiceInput } from "../client/voice-input";
@@ -74,6 +75,7 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
     const input = field.current!;
     const prompt = input.value;
     if (
+      (start && !project) ||
       chat?.disabled ||
       sending ||
       !prompt.trim() ||
@@ -136,23 +138,13 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
       {start && (
         <>
           <label htmlFor="session-project">Projekt</label>
-          <select
-            required
-            className="select"
+          <ProjectSelect
             id="session-project"
+            projects={start.projects}
+            managed={start.managed}
             value={project}
-            onChange={(e) => setProject(e.target.value)}
-          >
-            <option value="">Vyber projekt</option>
-            {start.managed && (
-              <option value="workspace">Contabo · celý workspace</option>
-            )}
-            {start.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.relative}
-              </option>
-            ))}
-          </select>
+            onChange={setProject}
+          />
         </>
       )}
       <div className="chat-composer">
@@ -183,7 +175,13 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
               className="btn btn-primary"
               type="submit"
               id={start ? "start-session" : "send-prompt"}
-              disabled={chat?.disabled || sending || !hasText || queued}
+              disabled={
+                (!!start && !project) ||
+                chat?.disabled ||
+                sending ||
+                !hasText ||
+                queued
+              }
               hidden={queued && hasText}
             >
               {sending ? "Odesílám…" : start ? "Spustit relaci" : "Odeslat"}

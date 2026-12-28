@@ -4,25 +4,40 @@ export async function api<T>(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch("/api/workspace/" + path, {
-    cache: "no-store",
-    redirect: "error",
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(25000)])
-      : AbortSignal.timeout(25000),
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (response.headers.get("X-Workspace-Login") === "required")
-    location.replace(
-      "/login?next=" + encodeURIComponent(location.pathname + location.search),
-    );
-  const value = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(value?.error || "Požadavek se nepodařilo dokončit.");
-  if (value === null) throw new Error("Server vrátil neplatnou odpověď.");
-  return value as T;
+  const controller = new AbortController();
+  const cancel = () => controller.abort(signal?.reason);
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(
+    () =>
+      controller.abort(
+        new DOMException("Časový limit požadavku vypršel.", "TimeoutError"),
+      ),
+    25000,
+  );
+  try {
+    const response = await fetch("/api/workspace/" + path, {
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (response.headers.get("X-Workspace-Login") === "required")
+      location.replace(
+        "/login?next=" +
+          encodeURIComponent(location.pathname + location.search),
+      );
+    const value = await response.json().catch(() => null);
+    if (!response.ok)
+      throw new Error(value?.error || "Požadavek se nepodařilo dokončit.");
+    if (value === null) throw new Error("Server vrátil neplatnou odpověď.");
+    return value as T;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }
 export const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
