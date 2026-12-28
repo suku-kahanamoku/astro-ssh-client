@@ -4,6 +4,13 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 action=${1:?}
 unit=${2:?}
+if [[ $action = ensure ]]; then
+  case $unit in
+    astro-*) unit=workspace-astro@$unit ;;
+    diamondfish|zajeci-mock) unit=workspace-$unit ;;
+    *) exit 2 ;;
+  esac
+fi
 case "$unit" in
   workspace-astro@astro-*)
     case ${unit#*@astro-} in
@@ -19,10 +26,19 @@ user=wp-$name
 base=/var/cache/workspace-guard
 cache=$base/$name
 dropin=/etc/systemd/system/$unit.service.d/80-workspace-guard.conf
-guard=/usr/local/lib/workspace-guard
 [[ $EUID = 0 && -d $project && ! -L $project ]]
 case "$action" in
-  stage)
+  stage|ensure)
+    # A separate unit stages files before systemd sets up the preview mounts.
+    # The stamp is outside the writable tree and is only updated by root.
+    stamp=$base/.$name-ready
+    exec 9>"$base/.$name-lock"
+    flock 9
+    revision=$(runuser -u ubuntu -- git -C "$project" rev-parse HEAD)
+    if [[ $action = ensure && -d $cache && -f $stamp && $(cat "$stamp") = "$revision" &&
+          ! $project/dist/server -nt $stamp && ! $project/package-lock.json -nt $stamp ]]; then
+      exit 0
+    fi
     # Copy as the checkout owner, without executing project scripts. Never merge
     # a new release into a tree that was writable by an old preview process.
     cd /
@@ -36,7 +52,7 @@ case "$action" in
       --exclude=/.astro --exclude='/node_modules/.vite*' --exclude='/.wrangler/tmp')
     if [[ $name = zajeci-mock ]]; then args+=(--exclude=/node_modules --exclude=/dist); fi
     if [[ $name = astro-* ]]; then args+=(--exclude=/dist); fi
-    # Traverse the root-only parent via a trusted working directory.
+    # The parent directory is writable only by root.
     cd "$stage/root"
     runuser -u ubuntu -- /usr/bin/rsync -rlpt --safe-links --chmod=u+rwX "${args[@]}" "$project/" ./
     cd /
@@ -44,6 +60,12 @@ case "$action" in
     chmod 0700 "$stage/root"
     if [[ -d $cache ]]; then mv -T "$cache" "$stage/old"; fi
     mv -T "$stage/root" "$cache"
+    printf '%s\n' "$revision" > "$stamp"
+    ;;
+  prepare)
+    # Adopt only a newly staged tree after checking its revision externally.
+    [[ -d $cache && ! -L $cache && $(stat -c %U "$cache") = "$user" && ! -e $base/.$name-ready ]]
+    runuser -u ubuntu -- git -C "$project" rev-parse HEAD > "$base/.$name-ready"
     ;;
   install)
     if ! id "$user" >/dev/null 2>&1; then
@@ -53,13 +75,16 @@ case "$action" in
     install -d -m 0711 "$base"
     install -d -m 0755 "$(dirname "$dropin")"
     cat > "$dropin" <<CONF
+[Unit]
+Requires=workspace-prepare@$name.service
+After=workspace-prepare@$name.service
+
 [Service]
 User=$user
 Group=$user
 Environment=HOME=/tmp/home XDG_CACHE_HOME=/tmp/cache
 UMask=0077
 TimeoutStartSec=240
-ExecStartPre=+$guard/preview stage $unit
 ProtectHome=tmpfs
 ProtectSystem=strict
 PrivateTmp=yes

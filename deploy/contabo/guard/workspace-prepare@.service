@@ -1,0 +1,8 @@
+[Unit]
+Description=Prepare disposable preview for %i
+After=local-fs.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=10min
+ExecStart=/usr/local/lib/workspace-guard/preview ensure %i
