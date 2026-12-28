@@ -22,6 +22,18 @@ for unit in workspace-firewall codex-workspace astro-ssh-client; do
   systemctl is-active --quiet "$unit" || fail "$unit inactive"
 done
 [[ -S /run/codex-workspace/app.sock && $(stat -Lc %a /run/codex-workspace/app.sock) = 600 ]] || fail 'Codex socket'
+# Absolute symlinks resolve in the caller's mount namespace. Check the same
+# inode with the web service's identity and private /tmp, not just the host.
+web_pid=$(systemctl show astro-ssh-client.service -p MainPID --value)
+socket=/run/codex-workspace/app.sock
+if [[ $web_pid =~ ^[1-9][0-9]*$ ]] &&
+   host_socket=$(stat -Lc '%d:%i' "$socket") &&
+   web_socket=$(nsenter -t "$web_pid" -m --setuid "$(id -u ubuntu)" --setgid "$(id -g ubuntu)" \
+     -- /usr/bin/stat -Lc '%d:%i' "$socket") && [[ $host_socket = "$web_socket" ]]; then
+  :
+else
+  fail 'Codex socket not visible from SSH Client'
+fi
 for chain in input forward; do
   nft list chain inet workspace_guard "$chain" | grep -q 'counter .*drop' || fail "firewall $chain"
 done

@@ -13,6 +13,8 @@ Environment=XDG_STATE_HOME=/var/lib/astro-ssh-client
 EnvironmentFile=/home/workspace/astro/astro-ssh-client/.env
 StateDirectory=astro-ssh-client
 StateDirectoryMode=0700
+# Retry startup with a fresh PrivateTmp mount if the daemon directory was absent.
+ExecStartPre=/usr/bin/test -S /run/codex-workspace/app.sock
 ExecStart=/usr/local/bin/node dist/server/entry.mjs
 Restart=on-failure
 RestartSec=5
