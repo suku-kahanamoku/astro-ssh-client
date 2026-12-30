@@ -39,6 +39,11 @@ for await (const line of createInterface({ input: process.stdin })) {
   let result = {};
   const params = req.params;
   switch (req.method) {
+    case "account/rateLimits/read":
+      result = {
+        rateLimits: { primary: { usedPercent: 22, windowDurationMins: 10080 } },
+      };
+      break;
     case "account/read":
       result = { account: { type: "chatgpt" } };
       break;
@@ -53,6 +58,16 @@ for await (const line of createInterface({ input: process.stdin })) {
           },
         ],
       };
+      break;
+    case "thread/name/set":
+      thread.name = params.name;
+      rows.find((row) => row.id === params.threadId).name = params.name;
+      break;
+    case "thread/delete":
+      rows.splice(
+        rows.findIndex((row) => row.id === params.threadId),
+        1,
+      );
       break;
     case "thread/list": {
       const offset = Number(params.cursor || 0);

@@ -291,6 +291,7 @@ test("Detail relace ponechá zprávám prostor i na malém telefonu", async ({
   await page.getByRole("link", { name: "Testovací chat" }).click();
   const log = page.locator("#chat-log");
   await expect(log).toContainText("Dokončeno 79");
+  await expect(page.locator(".session-credits")).toHaveText("78 %");
   await expect(log.getByRole("button", { name: "Citovat" })).toHaveCount(0);
   await expect(
     log.getByRole("button", { name: "Použít znovu" }).first(),
@@ -330,6 +331,7 @@ test("Detail relace ponechá zprávám prostor i na malém telefonu", async ({
   await trigger.click();
   const sheet = page.getByRole("dialog", { name: "Testovací chat" });
   await expect(sheet).toContainText("Žlutý projekt");
+  await expect(sheet).toContainText("Zbývá 78 % z týdenního limitu účtu");
   await expect(sheet.getByText("Přehrát poslední odpověď")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
@@ -379,4 +381,77 @@ test("Motiv OLED, ikony a vložení textu na telefonu", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Odeslat", exact: true }),
   ).toBeEnabled();
+});
+
+test("Vymazání promptu odstraní koncept nové i otevřené relace", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/ai");
+  let posts = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/workspace/sessions"))
+      posts++;
+  });
+  for (const id of ["first-prompt", "prompt"]) {
+    if (id === "prompt")
+      await page.getByRole("link", { name: "Testovací chat" }).click();
+    const field = page.locator("#" + id);
+    const clear = page.getByRole("button", { name: "Vymazat prompt" });
+    await expect(field).toBeEnabled();
+    await expect(page.locator(".workspace-voice-field #" + id)).toBeAttached();
+    await expect(clear).toBeHidden();
+    await field.fill("První řádek\nDruhý řádek");
+    await expect(clear).toBeVisible();
+    await page.reload();
+    await expect(field).toHaveValue("První řádek\nDruhý řádek");
+    await clear.click();
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await expect(clear).toBeHidden();
+    await expect(
+      page.locator(id === "prompt" ? "#send-prompt" : "#start-session"),
+    ).toBeDisabled();
+    await page.reload();
+    await expect(page.locator(".workspace-voice-field #" + id)).toBeAttached();
+    await expect(field).toHaveValue("");
+  }
+  expect(posts).toBe(0);
+});
+
+test("Přejmenování ze souhrnu i detailu a návrat po smazání", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ai");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Přejmenovat relaci Testovací chat").click();
+  const input = page.getByLabel("Název relace", { exact: true });
+  await expect(input).toHaveValue("Testovací chat");
+  await input.fill("   ");
+  await expect(button("Uložit")).toBeDisabled();
+  await input.fill("Plán projektu");
+  await button("Uložit").click();
+  await page.getByRole("link", { name: "Plán projektu" }).click();
+  await expect(page.locator(".session-title")).toHaveText("Plán projektu");
+  await button("Možnosti relace").click();
+  await button("Přejmenovat relaci").click();
+  await input.fill("Finální plán");
+  await input.press("Enter");
+  await expect(page.locator(".session-title")).toHaveText("Finální plán");
+  await page.reload();
+  await expect(page.locator(".session-title")).toHaveText("Finální plán");
+  await button("Možnosti relace").click();
+  await button("Smazat relaci").click();
+  await button("Zrušit").click();
+  await expect(page.locator(".session-title")).toHaveText("Finální plán");
+  await button("Možnosti relace").click();
+  await button("Smazat relaci").click();
+  await button("Smazat").click();
+  await expect(page).toHaveURL(/\/ai\/?$/);
+  await expect(
+    page.getByRole("link", { name: "Pokus 1", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Finální plán" })).toHaveCount(0);
 });

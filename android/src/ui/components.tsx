@@ -1,5 +1,5 @@
 import {ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type PressableProps,type TextInputProps,type TextProps,type ViewProps} from 'react-native';
-import type {PropsWithChildren} from 'react';
+import type {PropsWithChildren, Ref} from 'react';
 import {running,statusText,type Status} from '../core/contracts';
 import {useTheme,spacing} from './theme';
 
@@ -12,7 +12,7 @@ export function Heading({title,subtitle,eyebrow}: {title:string;subtitle?:string
 export function Action({label,secondary=false,busy=false,disabled,style,...props}:Omit<PressableProps,'children'|'style'>&{label:string;secondary?:boolean;busy?:boolean;style?:any}){
   const {colors}=useTheme();const unavailable=disabled||busy;return <Pressable {...props} accessibilityRole="button" accessibilityState={{disabled:unavailable,busy}} disabled={unavailable} style={({pressed})=>[styles.action,{backgroundColor:secondary?colors.surface:colors.primary,borderColor:secondary?colors.border:colors.primary,opacity:unavailable?.54:pressed?.72:1},style]}>{busy&&<ActivityIndicator size="small" color={secondary?colors.ink:colors.onPrimary}/>}<Text style={{color:secondary?colors.ink:colors.onPrimary,fontSize:15,fontWeight:'700'}}>{label}</Text></Pressable>;
 }
-export function Field({label,style,...props}:TextInputProps&{label:string}){
+export function Field({label,style,...props}:TextInputProps&{label:string;ref?:Ref<TextInput>}){
   const {colors}=useTheme();return <View style={{gap:spacing.xs}}><Copy style={styles.label}>{label}</Copy><TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.muted} style={[styles.input,{color:colors.ink,borderColor:colors.border,backgroundColor:colors.surface},style]}/></View>;
 }
 export function Notice({error=false,children}:PropsWithChildren<{error?:boolean}>){const {colors}=useTheme();return <Copy accessibilityRole={error?'alert':undefined} muted={!error} style={error?{color:colors.danger}:undefined}>{children}</Copy>;}

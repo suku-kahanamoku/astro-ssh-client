@@ -1,3 +1,5 @@
+import { chatUsage } from "./services/usage";
+import { WorkspaceError } from "../../CoreModule/contracts";
 import { dirname, join } from "node:path";
 import { stateDirectory } from "../../AuthModule/server/access";
 import { config } from "../../CoreModule/server/config";
@@ -86,6 +88,10 @@ export function createWorkspace(
     stats: index.stats,
     page: index.page,
     detail: reader.detail,
+    async usage(id: string, projectId: unknown) {
+      await owned(id, projectId);
+      return chatUsage(call);
+    },
     activity: reader.activity,
     async verify(id: string, p: unknown) {
       await owned(id, p);
@@ -97,6 +103,19 @@ export function createWorkspace(
     enqueue: prompts.enqueue,
     cancelQueued: prompts.cancelQueued,
     steer: prompts.steer,
+    async rename(id: string, projectId: unknown, raw: unknown) {
+      const title = typeof raw === "string" ? raw.trim() : "";
+      if (!title || title.length > 200 || /[\x00-\x1f\x7f]/.test(title))
+        throw new WorkspaceError(
+          400,
+          "Zadej název relace o délce 1 až 200 znaků.",
+        );
+      const { entry } = await owned(id, projectId);
+      if (entry) archive.rename(id, title);
+      else await call("thread/name/set", { threadId: id, name: title });
+      index.clear();
+      updates.emit("change", { type: "session", sessionId: id });
+    },
     async remove(id: string, projectId: unknown) {
       const { entry } = await owned(id, projectId);
       if (entry) archive.delete(id);

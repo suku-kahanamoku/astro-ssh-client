@@ -45,7 +45,7 @@
     position: static;
     width: auto;
   }
-  .session-table .delete-session {
+  .session-table td:last-child .btn {
     min-width: 44px;
     padding: 0.5rem;
   }

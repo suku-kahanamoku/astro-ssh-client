@@ -1,3 +1,4 @@
+import { PromptField } from "./PromptField";
 import { useProjectSearch } from "../projects/useProjectSearch";
 import { router } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +10,6 @@ import { keys, useProjects } from "../../core/queries";
 import {
   Action,
   Copy,
-  Field,
   Heading,
   Notice,
   Page,
@@ -60,7 +60,7 @@ export function NewSessionScreen() {
                 {projects.data?.find((p) => p.id === selected)?.relative ??
                   "zatím nevybraný"}
               </Copy>
-              <Field
+              <PromptField
                 label="První prompt"
                 value={prompt}
                 onChangeText={setPrompt}

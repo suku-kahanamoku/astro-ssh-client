@@ -21,6 +21,13 @@ export function historyRepository(directory: string) {
           }
         : undefined;
     },
+    rename(id: string, title: string) {
+      db()
+        .prepare(
+          "UPDATE archive SET metadata=json_set(metadata, '$.title', ?) WHERE id=?",
+        )
+        .run(title, id);
+    },
     delete(id: string) {
       db().prepare("DELETE FROM archive WHERE id=?").run(id);
     },

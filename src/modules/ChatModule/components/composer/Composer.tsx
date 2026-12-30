@@ -1,5 +1,5 @@
 import { TalkButton } from "../../../VoiceModule/Voice";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { PromptActions } from "./PromptActions";
 import "../../styles/chat.css";
 import {
@@ -187,6 +187,24 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
             }
           />
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-circle clear-prompt"
+          title="Vymazat prompt"
+          aria-label="Vymazat prompt"
+          aria-controls={id}
+          disabled={chat?.disabled}
+          onClick={() => {
+            const input = field.current!;
+            cancelVoiceInput(input);
+            editor.current?.clear();
+            setHasText(false);
+            setError(undefined);
+            input.focus();
+          }}
+        >
+          <X size={18} aria-hidden />
+        </button>
         {chat && (
           <TalkButton
             handoff={async (prompt) => {

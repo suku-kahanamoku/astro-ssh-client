@@ -83,6 +83,7 @@ export function useConversation(id: string, project: string) {
   return {
     data,
     history,
+    refresh,
     error,
     active: working || waiting,
     working,

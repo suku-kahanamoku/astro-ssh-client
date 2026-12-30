@@ -175,6 +175,7 @@ body:has([data-view="session"]) .workspace-header {
   z-index: 2;
 }
 .chat-composer {
+  position: relative;
   padding: 0.55rem;
   background: var(--color-base-100);
   border: 1px solid var(--color-base-300);
@@ -416,7 +417,6 @@ body:has([data-view="session"]) {
   max-height: min(20dvh, 12rem);
 }
 .chat-panel .chat-composer {
-  position: relative;
   box-shadow: 0 3px 18px #172f2410;
 }
 .chat-panel .composer-bar {
@@ -486,7 +486,7 @@ body:has([data-view="session"]) {
     padding-left: 2.35rem;
   }
   & textarea#prompt {
-    padding-right: 3.5rem;
+    padding-right: var(--prompt-space, 3.5rem);
   }
 }
 [data-view="session"]
@@ -536,9 +536,35 @@ body:has([data-view="session"]) {
     #queue-prompt:not([hidden])
   ) {
   & textarea#prompt {
-    padding-right: 6rem;
+    padding-right: calc(var(--prompt-space, 3.5rem) + 2.5rem);
   }
   & .workspace-voice-field > button.btn {
-    margin-right: 3.3rem;
+    margin-right: calc(var(--prompt-space, 3.5rem) - 0.2rem);
   }
+}
+
+.chat-composer .clear-prompt {
+  position: absolute;
+  top: 0.55rem;
+  right: 3.2rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  z-index: 2;
+  color: var(--color-base-content);
+  background: var(--color-base-200);
+}
+.chat-composer .clear-prompt:hover {
+  color: var(--color-error);
+}
+.chat-composer:has(textarea:placeholder-shown) .clear-prompt {
+  display: none;
+}
+.chat-composer:has(textarea:not(:placeholder-shown)) {
+  --prompt-space: 6rem;
+}
+#new-session-form .clear-prompt {
+  right: 3.5rem;
+}
+.chat-composer textarea#first-prompt {
+  padding-right: var(--prompt-space, 3.5rem);
 }

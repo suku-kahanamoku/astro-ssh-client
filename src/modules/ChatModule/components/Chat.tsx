@@ -15,6 +15,7 @@ export default function Chat({ id, project }: { id: string; project: string }) {
   const {
     data,
     history,
+    refresh,
     error,
     active,
     working,
@@ -44,6 +45,8 @@ export default function Chat({ id, project }: { id: string; project: string }) {
     <VoiceProvider key={id} data={data}>
       <section className="chat-panel">
         <SessionHeader
+          project={project}
+          refresh={refresh}
           data={data}
           active={active}
           working={working}

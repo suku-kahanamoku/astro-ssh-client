@@ -1,3 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
+import { queries } from "../../../CoreModule/queries/client";
+import { api } from "../../../CoreModule/client/api";
+import { sessionPath } from "../../../../../shared/api/workspace";
+import {
+  usageLabel,
+  type ChatUsage,
+} from "../../../../../shared/business/usage";
 import { AgentProgress } from "./AgentProgress";
 import { useRef } from "react";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
@@ -13,6 +21,24 @@ type Props = SessionActions & {
 };
 
 export function SessionHeader({ data, active, working, ...actions }: Props) {
+  const id = data?.session.id;
+  const usage = useQuery(
+    {
+      queryKey: ["chat-usage", id, actions.project, working],
+      enabled: !!id,
+      queryFn: ({ signal }) =>
+        api<ChatUsage>(
+          sessionPath(id!, actions.project, "usage"),
+          undefined,
+          signal,
+        ),
+      staleTime: 0,
+      refetchInterval: working ? 30000 : 60000,
+      retry: false,
+    },
+    queries,
+  );
+  const label = usageLabel(usage.data);
   const menu = useRef<HTMLDialogElement>(null);
   const voice = useRef<HTMLDialogElement>(null);
   const state = !data
@@ -34,6 +60,13 @@ export function SessionHeader({ data, active, working, ...actions }: Props) {
         <strong className="session-title" title={data?.session.title}>
           {data?.session.title || "Relace bez názvu"}
         </strong>
+        <span
+          className="session-credits"
+          title={label.full}
+          aria-label={label.full}
+        >
+          {usage.isLoading ? "…" : label.short}
+        </span>
         <span
           id="session-status"
           role="status"
@@ -58,7 +91,13 @@ export function SessionHeader({ data, active, working, ...actions }: Props) {
         <AgentProgress steps={actions.steps} />
       )}
       <VoiceControls dialog={voice} />
-      <SessionDrawer menu={menu} voice={voice} data={data} {...actions} />
+      <SessionDrawer
+        usage={usage.isLoading ? "Načítám limit účtu…" : label.full}
+        menu={menu}
+        voice={voice}
+        data={data}
+        {...actions}
+      />
     </div>
   );
 }

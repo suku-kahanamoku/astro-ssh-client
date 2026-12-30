@@ -178,6 +178,14 @@ export function createClient({ origin, username, password }: Credentials) {
     ) => request(session(id, project, mode), { prompt }),
     prompt: (id: string, project: string, prompt: string) =>
       request(session(id, project, "prompt"), { prompt }),
+    usage: (id: string, project: string, signal: AbortSignal) =>
+      request<import("../../../shared/business/usage").ChatUsage>(
+        session(id, project, "usage"),
+        undefined,
+        signal,
+      ),
+    renameSession: (id: string, project: string, title: string) =>
+      request(session(id, project, "rename"), { title }),
     deleteSession: (id: string, project: string) =>
       request(session(id, project, "delete"), {}),
     abort: (id: string, project: string) =>

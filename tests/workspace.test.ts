@@ -362,6 +362,17 @@ test("Codex lists and resumes stored threads and reads the old archive without s
     status: 409,
   });
   await assert.rejects(app.remove(other.session.id, repo.id), { status: 404 });
+  await assert.rejects(app.rename(other.session.id, repo.id, "Jiná"), {
+    status: 404,
+  });
+  await assert.rejects(app.rename(archived.session.id, repo.id, "  "), {
+    status: 400,
+  });
+  await app.rename(archived.session.id, repo.id, " Archivní název ");
+  assert.equal(
+    (await app.detail(archived.session.id, repo.id)).session.title,
+    "Archivní název",
+  );
   await app.remove(archived.session.id, repo.id);
   await assert.rejects(app.detail(archived.session.id, repo.id), {
     status: 404,
@@ -631,4 +642,37 @@ test("Paged session history joins exactly at the cursor and rejects invalid curs
     app.detail(id, repo.id, { limit: 40, before: "invalid" }),
     { status: 400 },
   );
+});
+
+test("Session header shows remaining account quota and distinguishes zero from unavailable", async () => {
+  const { usageLabel } = await import("../shared/business/usage");
+  let primary: unknown = { usedPercent: 22, windowDurationMins: 10080 };
+  let reads = 0;
+  const app = createWorkspace(
+    async (method) => {
+      if (method === "thread/read") return { thread };
+      assert.equal(method, "account/rateLimits/read");
+      reads++;
+      return {
+        rateLimits: { primary: { usedPercent: 99 } },
+        rateLimitsByLimitId: { codex: { primary } },
+      };
+    },
+    async () => [repo],
+    root,
+  );
+  await assert.rejects(app.usage(id, "other"), { status: 404 });
+  assert.equal(reads, 0);
+  for (const [used, expected] of [
+    [22, "78 %"],
+    [0, "100 %"],
+    [100, "0 %"],
+    [105, "0 %"],
+    [null, "—"],
+  ] as const) {
+    primary = { usedPercent: used, windowDurationMins: 10080 };
+    assert.equal(usageLabel(await app.usage(id, repo.id)).short, expected);
+  }
+  primary = null;
+  assert.match(usageLabel(await app.usage(id, repo.id)).full, /není dostupný/);
 });

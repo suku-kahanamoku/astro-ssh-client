@@ -1,10 +1,13 @@
+import { PromptField } from "./PromptField";
+import { usageLabel } from "../../../../shared/business/usage";
+import { SessionControls } from "./SessionControls";
 import {
   mergeLatest,
   prependPage,
   messageKey,
   type Page as HistoryPage,
 } from "../../../../shared/business/history";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, View } from "react-native";
 import { useClient } from "../../core/connection";
@@ -12,7 +15,7 @@ import { running, validatePrompt, type Message } from "../../core/contracts";
 import { keys, useDetail } from "../../core/queries";
 import {
   Action,
-  Field,
+  Copy,
   Heading,
   Notice,
   Page,
@@ -91,6 +94,14 @@ export function ChatScreen({
     },
   });
   const status = detail.data?.status.type ?? "idle";
+  const usage = useQuery({
+    queryKey: ["chat-usage", id, project, running(status)],
+    queryFn: ({ signal }) => client.usage(id, project, signal),
+    enabled: !!detail.data,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: running(status) ? 30000 : 60000,
+  });
   useEffect(() => {
     if (running(status)) setQueued(false);
   }, [status]);
@@ -139,7 +150,24 @@ export function ChatScreen({
                 eyebrow="Codex"
                 subtitle={detail.data?.session.directory}
               />
-              {!!detail.data && <StatusBadge value={status} />}
+              {detail.data && (
+                <Copy muted>
+                  {usage.isLoading
+                    ? "Načítám limit účtu…"
+                    : usageLabel(usage.data).full}
+                </Copy>
+              )}
+              {detail.data && (
+                <View style={styles.row}>
+                  <StatusBadge value={status} />
+                  <SessionControls
+                    detail
+                    id={id}
+                    project={project}
+                    title={detail.data.session.title}
+                  />
+                </View>
+              )}
               <StatePanel
                 loading={detail.isPending}
                 error={detail.error}
@@ -181,7 +209,7 @@ export function ChatScreen({
         />
         <Surface style={{ borderRadius: 0, gap: 8 }}>
           <VoicePanel {...voice} />
-          <Field
+          <PromptField
             label="Prompt"
             value={prompt}
             onChangeText={(value) => {

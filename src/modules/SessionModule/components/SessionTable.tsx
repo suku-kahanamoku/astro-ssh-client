@@ -1,10 +1,7 @@
 import "../styles/sessions.css";
-import { memo, useState } from "react";
-import { Trash2 } from "lucide-react";
-import { api } from "../../CoreModule/client/api";
+import { memo } from "react";
 import type { SessionRow } from "../../CoreModule/contracts";
-import { Confirm } from "../../UIModule/components/Confirm";
-import { toast, notifyError } from "../../UIModule/providers/notifications";
+import { SessionControls } from "../../ChatModule/components/session/SessionControls";
 
 const date = new Intl.DateTimeFormat("cs-CZ", {
   dateStyle: "short",
@@ -18,23 +15,10 @@ type Props = {
 
 const Row = memo(
   function Row({ row, refresh }: { row: SessionRow; refresh: () => void }) {
-    const [pending, setPending] = useState(false);
     const title = row.title || "Relace bez názvu";
     const id = encodeURIComponent(row.id);
     const query = "?project=" + encodeURIComponent(row.projectId);
     const url = "/ai/" + id + query;
-    async function remove() {
-      if (pending) return;
-      setPending(true);
-      try {
-        await api("sessions/" + id + "/delete" + query, {});
-        toast.success("Relace byla smazána.");
-        refresh();
-      } catch (error) {
-        notifyError(error);
-        setPending(false);
-      }
-    }
     return (
       <tr
         className="clickable-row"
@@ -76,32 +60,15 @@ const Row = memo(
         </td>
         <td>{row.time?.updated ? date.format(row.time.updated) : "—"}</td>
         <td>
-          <Confirm
-            title="Smazat relaci?"
-            description={
-              "„" +
-              title +
-              "“ · " +
-              row.projectName +
-              ". " +
-              (row.id.startsWith("ses_")
-                ? ""
-                : "Smažou se i podřízené relace. ") +
-              "Smazání je nevratné."
-            }
-            action="Smazat"
-            onConfirm={remove}
-          >
-            <button
-              className="btn btn-sm btn-ghost text-error delete-session"
-              disabled={pending}
-              aria-label={"Smazat relaci " + title}
-              title="Smazat relaci"
-            >
-              <Trash2 size={17} aria-hidden />
-              <span className="delete-label">Smazat</span>
-            </button>
-          </Confirm>
+          <div className="flex justify-end">
+            <SessionControls
+              id={row.id}
+              project={row.projectId}
+              title={row.title}
+              description={row.projectName}
+              refresh={refresh}
+            />
+          </div>
         </td>
       </tr>
     );
