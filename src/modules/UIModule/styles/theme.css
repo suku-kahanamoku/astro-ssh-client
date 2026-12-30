@@ -5,11 +5,11 @@
   name: "scaffold";
   default: true;
   color-scheme: light;
-  --color-base-100: #fffefa;
-  --color-base-200: #f1f0ea;
-  --color-base-300: #dedfd4;
+  --color-base-100: #fbfcfa;
+  --color-base-200: #eff3f0;
+  --color-base-300: #dce5df;
   --color-base-content: #24352c;
-  --color-primary: #244c39;
+  --color-primary: #14664d;
   --color-primary-content: #ffffff;
   --color-secondary: #d4ddbc;
   --color-secondary-content: #24352c;
@@ -20,7 +20,7 @@
   --color-info: #dbeaf5;
   --color-info-content: #163d60;
   --color-success: #e1ebd4;
-  --color-success-content: #244c39;
+  --color-success-content: #14664d;
   --color-warning: #f3dfa5;
   --color-warning-content: #594313;
   --color-error: #f9e0d9;
@@ -57,18 +57,18 @@
 @plugin "daisyui/theme" {
   name: "scaffold-dark";
   color-scheme: dark;
-  --color-base-100: #18221c;
-  --color-base-200: #223027;
-  --color-base-300: #405247;
+  --color-base-100: #191d20;
+  --color-base-200: #242a2e;
+  --color-base-300: #394347;
   --color-base-content: #e6eee6;
-  --color-primary: #b7d9aa;
-  --color-primary-content: #18221c;
+  --color-primary: #70e2b2;
+  --color-primary-content: #191d20;
   --color-secondary: #3e5240;
   --color-secondary-content: #e6eee6;
   --color-accent: #efa88d;
   --color-accent-content: #231c18;
   --color-neutral: #d6e2d2;
-  --color-neutral-content: #18221c;
+  --color-neutral-content: #191d20;
   --color-info: #253f52;
   --color-info-content: #c0dff5;
   --color-success: #293e2b;
@@ -89,9 +89,18 @@
 [data-theme-mode="dark"] {
   --theme-ink: var(--color-base-content);
   --theme-accent: var(--color-primary);
-  --theme-muted: #bcc9b7;
-  --theme-surface: #223027;
-  --theme-surface-soft: #18221c;
+  --theme-muted: #b8c5c6;
+  --theme-surface: #242a2e;
+  --theme-surface-soft: #191d20;
   --theme-line: var(--color-base-300);
   --theme-warm-surface: #30372a;
+}
+
+:root[data-oled] {
+  --color-base-100: #000;
+  --color-base-200: #111516;
+  --color-base-300: #293232;
+  --color-base-content: #eef6f2;
+  --theme-surface: var(--color-base-200);
+  --theme-surface-soft: #000;
 }

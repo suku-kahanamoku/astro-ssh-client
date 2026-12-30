@@ -91,6 +91,7 @@ function transport(receive: (line: string) => void, closed: () => void) {
 }
 
 export class CodexClient {
+  constructor(private readonly events = updates) {}
   private seq = 0;
   private waiting = new Map<number, Pending>();
   private wire?: ReturnType<typeof transport>;
@@ -109,8 +110,8 @@ export class CodexClient {
     }
     this.waiting.clear();
     this.approvals.clear();
-    updates.emit("disconnect");
-    updates.emit("change");
+    this.events.emit("disconnect");
+    this.events.emit("change");
   };
   private receive = (line: string) => {
     let message: Packet;
@@ -158,7 +159,7 @@ export class CodexClient {
         ].includes(method)
       ) {
         this.approvals.set(randomUUID(), { request: id, method, params });
-        updates.emit("change", {
+        this.events.emit("change", {
           type: "activity",
           sessionId: params.threadId,
         });
@@ -172,7 +173,7 @@ export class CodexClient {
     if (method === "serverRequest/resolved")
       for (const [key, req] of this.approvals)
         if (req.request === params.requestId) this.approvals.delete(key);
-    if (method !== "error") updates.emit(method, params);
+    if (method !== "error") this.events.emit(method, params);
     const sessionId = params.threadId ?? params.thread?.id;
     const status =
       method === "turn/started"
@@ -185,13 +186,13 @@ export class CodexClient {
               ? "idle"
               : undefined;
     if (method.startsWith("account/"))
-      updates.emit("change", { type: "account" });
+      this.events.emit("change", { type: "account" });
     else if (
       /^(thread\/(status|started|name|archived|unarchived)|turn\/(started|completed))/.test(
         method,
       )
     )
-      updates.emit(
+      this.events.emit(
         "change",
         sessionId ? { type: "session", sessionId, status } : { type: "sync" },
       );
@@ -200,7 +201,7 @@ export class CodexClient {
         method,
       )
     )
-      updates.emit(
+      this.events.emit(
         "change",
         sessionId ? { type: "activity", sessionId } : { type: "sync" },
       );
@@ -276,7 +277,7 @@ export class CodexClient {
     if (!approval) throw new WorkspaceError(410, "Požadavek už vypršel.");
     this.send({ id: approval.request, result });
     this.approvals.delete(key);
-    updates.emit("change", {
+    this.events.emit("change", {
       type: "activity",
       sessionId: approval.params.threadId,
     });

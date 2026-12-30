@@ -160,3 +160,30 @@ Provozuj jednu instanci webu. Terminály a živý stav relací jsou v paměti. P
 ### Automatické kontroly
 
 `npm test` používá dočasný stavový adresář. Po sestavení spusť `npx playwright install chromium` a `npm run test:browser`. Test otevře izolovaný web na místním portu 14329 s testovacím procesem Codexu. Proměnná `TEST_BUILD` volí sestavený adresář, `CHROME_BIN` může určit existující prohlížeč. GitHub Actions kontrolují také typy, testy a export aplikace pro Android.
+
+## Hlasové odpovědi v chatu
+
+U odpovědi zvol **Přehrát**. Nabídka **Hlas** umožňuje změnit rychlost, vybrat český hlas a zapnout automatické čtení po dokončení nebo průběžně včetně pracovních komentářů. Výchozí režim je ruční. Web používá pouze místní systémové hlasy. Pokud český hlas v zařízení chybí, vyber **Jirka · AI na serveru**. Tento hlas běží na serveru aplikace a přijímá text odpovědi po krátkých úsecích. Souběžně může běžet jedna syntéza.
+
+**Sluchátka vpravo u promptu** spustí samostatný hlasový rozhovor. Web posílá zvuk po pauze nebo po stisku **Domluveno** (nejvýše 24 sekund na repliku) k přepisu na serveru pomocí Whisperu. Android používá systémový přepis. Dočasný Codex dostane přepis, název relace, výběr z posledních deseti zpráv a až deset předchozích dvojic otázek a odpovědí z rozhovoru. Po přehrání odpovědi se mikrofon znovu zapne. Ukončením se zahodí historie rozhovoru. Rozhovor zachová rozepsaný prompt. Výslovný příkaz „Implementuj to“ vytvoří zadání z dohody a odešle ho agentovi nebo do fronty. Poté rozhovor skončí. Pro přepis s kontrolou před odesláním použij na webu mikrofon v textovém poli. Diktování závisí na podpoře prohlížeče a oprávnění mikrofonu. Rozpoznávání řeči a systémové hlasy na Androidu mohou používat síť. Čtení vynechává výstupy nástrojů a bloky kódu. Filtr nemůže zaručit skrytí všech citlivých údajů v běžném textu.
+
+### Volitelný český model na novém serveru
+
+Pro Linux s Pythonem 3.12 nainstaluj před spuštěním služby [Piper](https://pypi.org/project/piper-tts/) a [český model Jirka low](https://huggingface.co/rhasspy/piper-voices/tree/main/cs/cs_CZ/jirka/low) do neveřejného adresáře v kořeni projektu. Adresář `.voice` zůstává mimo Git a produkční build. Při aktualizaci webu jej zachovej. Instalace vyžaduje pip, curl a sha256sum.
+
+```sh
+mkdir -p .voice
+/usr/bin/python3 -m pip install --only-binary=:all: --target .voice/runtime piper-tts==1.9.3 onnxruntime==1.32.0 numpy==2.6.0
+base=https://huggingface.co/rhasspy/piper-voices/resolve/main/cs/cs_CZ/jirka/low/cs_CZ-jirka-low.onnx
+curl -fsSL "$base" -o .voice/voice.onnx
+curl -fsSL "$base.json" -o .voice/voice.onnx.json
+/usr/bin/python3 -m pip install --only-binary=:all: --target .voice/whisper --no-deps pywhispercpp==1.5.3
+curl -fsSL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin -o .voice/base.bin
+sha256sum -c <<'CHECKSUM'
+422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  .voice/base.bin
+72e73fb306a165b41927d2c9d882f71e9f1c86ac5edf37c5441370a6e4e6ef7d  .voice/voice.onnx
+fc32d8cdd23a6461fdd355de422daad6271cbf15033b754343b8a9262cca1f76  .voice/voice.onnx.json
+CHECKSUM
+```
+
+V hlasovém rozhovoru jsou ve výchozím nastavení zapnuté stručné odpovědi. Delší text převypráví Codex v samostatné dočasné relaci bez nástrojů. Jde o další požadavek na model. Zprávy do 110 znaků po filtraci se přečtou přímo. Pro ruční shrnutí zvol **Přehrát stručně**, pro automatické **Hlas → Stručně po dokončení**. Tlačítko **Přehrát** zachová původní čtení. Důležité údaje si ověř v úplném textu, protože shrnutí může něco vynechat.

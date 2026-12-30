@@ -73,12 +73,10 @@
 .workspace-message[data-role="user"] {
   justify-self: end;
   max-width: min(85%, 54rem);
-  background: color-mix(
-    in srgb,
-    var(--color-base-100) 91%,
-    var(--color-base-content)
-  );
-  border-end-end-radius: 0.2rem;
+  background: color-mix(in srgb, var(--color-base-100), #36bc87 13%);
+  border: 0;
+  border-radius: 1.15rem 1.15rem 0.3rem 1.15rem;
+  padding: 0.65rem 1rem 0.35rem;
 }
 .workspace-message[data-role="assistant"] {
   border-end-start-radius: 0.2rem;
@@ -136,24 +134,11 @@
 .workspace-queued-prompt {
   overflow-wrap: anywhere;
 }
-.workspace-main:has([data-view="session"]) {
-  padding-block: 1rem 0;
-}
-[data-view="session"] .workspace-heading {
-  margin-bottom: 0.4rem;
-  overflow-wrap: anywhere;
-}
-[data-view="session"] .workspace-heading h1 {
-  font-size: 1.35rem;
-  margin: 0;
-}
-[data-view="session"] .workspace-eyebrow {
+body:has([data-view="session"]) .workspace-header {
   display: none;
 }
-[data-view="session"] .workspace-back,
-[data-view="session"] #workspace-description {
-  font-size: 0.85rem;
-  margin-bottom: 0.25rem;
+.workspace-main:has([data-view="session"]) {
+  padding-block: env(safe-area-inset-top) 0;
 }
 .chat-panel {
   display: grid;
@@ -161,7 +146,6 @@
   grid-template-columns: minmax(0, 1fr);
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
-.chat-panel .panel-heading,
 #developer-tools .panel-heading {
   display: flex;
   justify-content: space-between;
@@ -174,9 +158,6 @@
 .chat-panel .btn,
 .chat-composer .btn {
   min-height: 0;
-}
-#plan-progress {
-  font-size: 0.8rem;
 }
 .workspace-chat-footer {
   position: relative;
@@ -256,13 +237,26 @@
   border: 0;
   padding: 0.55rem 0.25rem;
 }
-.workspace-message[data-role="assistant"] .workspace-message-label::before {
-  content: "";
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 50%;
+.agent-avatar {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.65rem;
+  color: var(--color-primary-content);
   background: var(--color-primary);
 }
+.workspace-message[data-role="assistant"] p {
+  line-height: 1.65;
+  margin-block: 0.6rem;
+}
+.workspace-message li + li {
+  margin-top: 0.25rem;
+}
+.workspace-message-label time {
+  font-variant-numeric: tabular-nums;
+}
+
 .workspace-message .workspace-message-label {
   align-items: center;
 }
@@ -274,13 +268,25 @@
 }
 .message-actions {
   display: flex;
-  gap: 0.85rem;
+  gap: 0.15rem;
   flex-wrap: wrap;
 }
 .workspace-message[data-role="user"] .message-actions {
   justify-content: end;
 }
+.message-actions button {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.65rem;
+}
 .message-actions button:hover,
+.message-actions button:focus-visible {
+  background: var(--color-base-200);
+  color: var(--color-primary);
+}
+
 .copy-code:hover {
   text-decoration: underline;
 }
@@ -388,7 +394,7 @@ body:has([data-view="session"]) {
   flex-direction: column;
 }
 .chat-panel {
-  flex: 1 0 23rem;
+  flex: 1 1 0;
   min-height: 0;
   height: auto;
 }
@@ -403,4 +409,136 @@ body:has([data-view="session"]) {
   max-height: 18dvh;
   overflow: auto;
   overflow-wrap: anywhere;
+}
+
+.chat-panel .workspace-voice-field textarea#prompt {
+  min-height: 2.65rem;
+  max-height: min(20dvh, 12rem);
+}
+.chat-panel .chat-composer {
+  position: relative;
+  box-shadow: 0 3px 18px #172f2410;
+}
+.chat-panel .composer-bar {
+  gap: 0.3rem;
+}
+.chat-panel .composer-bar .prompt-options {
+  grid-template-columns: minmax(0, 1fr) 2.25rem;
+  flex: 1 1 7rem;
+  max-width: 18rem;
+  align-items: center;
+}
+.chat-panel .composer-bar .choice__placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.effort-setting svg {
+  display: none;
+}
+.chat-panel .effort-setting {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--color-base-200);
+}
+.chat-panel .effort-setting svg {
+  display: block;
+}
+.chat-panel .effort-setting:focus-within {
+  outline: 2px solid var(--color-primary);
+}
+.chat-panel #prompt-effort {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  cursor: pointer;
+}
+.chat-panel .composer-bar :is(.add-text, #send-prompt) {
+  width: 2.25rem;
+  padding: 0;
+  flex: none;
+}
+.chat-panel .composer-bar #send-prompt:disabled {
+  background: var(--color-base-300);
+  color: var(--color-base-content);
+}
+.chat-panel
+  .chat-composer:not(
+    :has(#abort-session:not([hidden]), #queue-prompt:not([hidden]))
+  ) {
+  & .workspace-voice-field > button.btn {
+    position: absolute;
+    bottom: 0.6rem;
+    right: 3.2rem;
+    margin: 0;
+    background-color: var(--color-base-200);
+  }
+  & .workspace-voice-field > button[aria-pressed="true"] {
+    background: var(--color-error);
+    color: var(--color-error-content);
+  }
+  & .composer-bar .workspace-form-actions {
+    padding-left: 2.35rem;
+  }
+  & textarea#prompt {
+    padding-right: 3.5rem;
+  }
+}
+[data-view="session"]
+  .workspace-chat-footer:has(.chat-requests:not(:empty), .alert:not([hidden])) {
+  max-height: 45dvh;
+  overflow: auto;
+}
+@media (max-width: 25rem) {
+  .chat-panel
+    .composer-bar
+    .workspace-form-actions:has(#abort-session:not([hidden])) {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+  .chat-panel .composer-bar .btn {
+    font-size: 0.8rem;
+    padding-inline: 0.45rem;
+  }
+}
+
+@media (max-height: 450px) {
+  .chat-panel {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .chat-panel .workspace-voice-field textarea#prompt {
+    max-height: 3.5rem;
+  }
+}
+
+.chat-panel .talk-button {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.65rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  z-index: 2;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.chat-panel .talk-button[aria-pressed="true"] {
+  background: var(--color-error);
+  color: var(--color-error-content);
+}
+.chat-panel
+  .chat-composer:has(
+    #abort-session:not([hidden]),
+    #queue-prompt:not([hidden])
+  ) {
+  & textarea#prompt {
+    padding-right: 6rem;
+  }
+  & .workspace-voice-field > button.btn {
+    margin-right: 3.3rem;
+  }
 }

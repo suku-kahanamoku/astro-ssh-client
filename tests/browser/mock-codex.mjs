@@ -24,7 +24,10 @@ const turns = Array.from({ length: 80 }, (_, i) => ({
     {
       type: "agentMessage",
       id: "a" + i,
-      text: "Dokončeno " + i,
+      text:
+        i === 78
+          ? "Dokončeno 78. Opravil jsem zobrazení fotografií v telefonu. Všechny testy proběhly úspěšně, ale zveřejnění se nepovedlo. Mám to zkusit znovu?"
+          : "Dokončeno " + i,
       phase: "final_answer",
     },
   ],
@@ -73,17 +76,38 @@ for await (const line of createInterface({ input: process.stdin })) {
     case "thread/read":
     case "thread/resume":
     case "thread/start":
+      if (params.ephemeral && params.isolatedDynamicTools) {
+        result = { thread: { ...thread, id: "brief" } };
+        break;
+      }
       result = {
         thread: { ...thread, turns: params.includeTurns ? turns : [] },
       };
       break;
     case "turn/start": {
+      if (params.threadId === "brief") {
+        const turn = { id: "voice", status: "completed", items: [] };
+        result = { turn };
+        send({
+          method: "item/completed",
+          params: {
+            threadId: "brief",
+            item: {
+              type: "agentMessage",
+              phase: "final_answer",
+              text: "Fotky jsem opravil, ale nasazení nevyšlo. Mám to zkusit znovu?",
+            },
+          },
+        });
+        send({ method: "turn/completed", params: { threadId: "brief", turn } });
+        break;
+      }
       const turn = {
-        id: "work",
+        id: "work" + turns.length,
         status: "inProgress",
         items: [
           {
-            id: "u80",
+            id: "u" + turns.length,
             type: "userMessage",
             content: [{ text: params.input[0].text }],
           },
@@ -94,6 +118,17 @@ for await (const line of createInterface({ input: process.stdin })) {
       turns.push(turn);
       result = { turn };
       send({ method: "turn/started", params: { threadId: id, turn } });
+      send({
+        method: "turn/plan/updated",
+        params: {
+          threadId: id,
+          plan: [
+            { step: "Analýza", status: "completed" },
+            { step: "Úprava komponent", status: "inProgress" },
+            { step: "Ověření", status: "pending" },
+          ],
+        },
+      });
       for (let i = 0; i < 60; i++)
         setTimeout(
           () => {

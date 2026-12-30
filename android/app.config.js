@@ -11,6 +11,7 @@ module.exports = {
   android: { package: 'cz.suku.workspace', allowBackup: false },
   plugins: [
     'expo-router',
+    'expo-speech-recognition',
     'expo-secure-store',
     ['expo-build-properties', {android: {usesCleartextTraffic: usb}}],
   ],

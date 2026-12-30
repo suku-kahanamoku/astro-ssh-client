@@ -15,16 +15,20 @@ import { themeConfig } from "../config/theme";
     } catch {
       /* Storage is optional. */
     }
+    const oled = preference === config.oled.name;
     const valid =
       preference === config.light.name || preference === config.dark.name;
-    const dark = valid
-      ? preference === config.dark.name
-      : matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark =
+      oled ||
+      (valid
+        ? preference === config.dark.name
+        : matchMedia("(prefers-color-scheme: dark)").matches);
     const theme = dark ? config.dark : config.light;
+    document.documentElement.toggleAttribute("data-oled", oled);
     document.documentElement.dataset.theme = theme.name;
     document.documentElement.dataset.themeMode = dark ? "dark" : "light";
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme.color);
+      ?.setAttribute("content", oled ? config.oled.color : theme.color);
   })();
 </script>

@@ -1,3 +1,5 @@
+import { TalkButton } from "../../../VoiceModule/Voice";
+import { Plus } from "lucide-react";
 import { PromptActions } from "./PromptActions";
 import "../../styles/chat.css";
 import {
@@ -37,6 +39,7 @@ type Props = { draftKey: string; ref?: Ref<Editor> } & (
   { start: NewSession; chat?: never } | { start?: never; chat: Conversation }
 );
 export function Composer({ draftKey, ref, chat, start }: Props) {
+  const file = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<ReturnType<typeof mountComposer>>(undefined);
   const previous = useRef("");
@@ -72,6 +75,21 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
     }),
     [],
   );
+  async function insertFile(source: File) {
+    const target = editor.current;
+    try {
+      if (source.size > 400000) throw Error("Soubor je příliš velký.");
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(
+        await source.arrayBuffer(),
+      );
+      if (text.includes("\0") || !text.trim()) throw Error();
+      if (target !== editor.current || !field.current) return;
+      cancelVoiceInput(field.current);
+      target?.insert(source.name + "\n" + text);
+    } catch {
+      toast.error("Vyber neprázdný textový soubor v UTF-8 do 400 kB.");
+    }
+  }
   async function send(mode: "prompt" | "queue" | "steer") {
     const input = field.current!;
     const prompt = input.value;
@@ -159,7 +177,7 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
             id={id}
             ref={field}
             disabled={chat?.disabled}
-            rows={2}
+            rows={chat ? 1 : 2}
             maxLength={100000}
             onInput={(e) => setHasText(!!e.currentTarget.value.trim())}
             placeholder={
@@ -169,7 +187,48 @@ export function Composer({ draftKey, ref, chat, start }: Props) {
             }
           />
         </div>
+        {chat && (
+          <TalkButton
+            handoff={async (prompt) => {
+              if (chat.disabled || sending)
+                throw Error("Zadání nebylo odesláno. Relace není připravená.");
+              const mode = queued ? "queue" : "prompt";
+              setSending(true);
+              try {
+                await chat.send(mode, { prompt, ...options.settings });
+                return mode;
+              } finally {
+                setSending(false);
+              }
+            }}
+          />
+        )}
         <div className="composer-bar">
+          {chat && (
+            <>
+              <input
+                ref={file}
+                type="file"
+                hidden
+                accept="text/*,.md,.json,.csv,.ts,.tsx,.js,.py,.log"
+                onChange={(event) => {
+                  const source = event.target.files?.[0];
+                  event.target.value = "";
+                  if (source) void insertFile(source);
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost add-text"
+                disabled={chat.disabled || sending}
+                title="Vložit obsah textového souboru"
+                aria-label="Vložit obsah textového souboru"
+                onClick={() => file.current?.click()}
+              >
+                <Plus size={19} />
+              </button>
+            </>
+          )}
           <PromptOptions options={options} />
           <PromptActions
             start={!!start}

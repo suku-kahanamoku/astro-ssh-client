@@ -63,36 +63,35 @@ const descriptions = {
     data-managed={config.managed ? "yes" : "no"}
   >
     {
-      (view === "session" || view === "project") && (
-        <a
-          class="workspace-back"
-          href={view === "session" ? "/ai" : "/projects"}
-        >
-          ← {view === "session" ? "Všechny AI relace" : "Všechny projekty"}
+      view === "project" && (
+        <a class="workspace-back" href="/projects">
+          ← Všechny projekty
         </a>
       )
     }
-    <div class="workspace-heading">
-      <div>
-        <p class="workspace-eyebrow">{eyebrow}</p><h1 id="workspace-title">
-          {heading}
-        </h1><p id="workspace-description">{descriptions[view]}</p>
-      </div>
-      {
-        view === "ai" && (
-          <a class="btn btn-primary" href="#new-session">
-            Nová relace
-          </a>
-        )
-      }
-      {
-        config.managed && view === "projects" && (
-          <a class="btn btn-primary" href="/projects/workspace">
-            Terminál Contaba
-          </a>
-        )
-      }
-    </div>
+    {
+      view !== "session" && (
+        <div class="workspace-heading">
+          <div>
+            <>
+              <p class="workspace-eyebrow">{eyebrow}</p>
+              <h1 id="workspace-title">{heading}</h1>
+              <p id="workspace-description">{descriptions[view]}</p>
+            </>
+          </div>
+          {view === "ai" && (
+            <a class="btn btn-primary" href="#new-session">
+              Nová relace
+            </a>
+          )}
+          {config.managed && view === "projects" && (
+            <a class="btn btn-primary" href="/projects/workspace">
+              Terminál Contaba
+            </a>
+          )}
+        </div>
+      )
+    }
     <p id="workspace-error" class="alert alert-error" role="alert" hidden></p>
 
     {

@@ -44,11 +44,8 @@ export function useConversation(id: string, project: string) {
   }, [waiting]);
   useEffect(() => {
     if (!data) return;
-    document.getElementById("workspace-title")!.textContent =
-      data.session.title || "Relace bez názvu";
-    document.getElementById("workspace-description")!.textContent =
-      (data.archived ? "Archiv · pouze ke čtení · " : "") +
-      data.session.directory;
+    document.title =
+      (data.session.title || "Relace bez názvu") + " · Astro SSH Client";
     const last = data.messages.at(-1);
     if (
       working ||

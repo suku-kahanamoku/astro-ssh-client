@@ -25,7 +25,9 @@ export function useTheme() {
   let preference: string | null = null;
   /** Vrátí uloženou hodnotu jen tehdy, když odpovídá známému názvu motivu. */
   const validPreference = (value: string | null) =>
-    value === themeConfig.light.name || value === themeConfig.dark.name
+    value === themeConfig.oled.name ||
+    value === themeConfig.light.name ||
+    value === themeConfig.dark.name
       ? value
       : null;
   try {
@@ -35,15 +37,17 @@ export function useTheme() {
   }
   /** Zapíše aktivní motiv do kořene dokumentu, meta tagu a stavu tlačítek. */
   const apply = () => {
+    const oled = preference === themeConfig.oled.name;
     const dark = preference
-      ? preference === themeConfig.dark.name
+      ? oled || preference === themeConfig.dark.name
       : system.matches;
     const theme = dark ? themeConfig.dark : themeConfig.light;
+    document.documentElement.toggleAttribute("data-oled", oled);
     document.documentElement.dataset.theme = theme.name;
     document.documentElement.dataset.themeMode = dark ? "dark" : "light";
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme.color);
+      ?.setAttribute("content", oled ? themeConfig.oled.color : theme.color);
     buttons.forEach((button) => {
       button.hidden = false;
       button.setAttribute("aria-pressed", String(dark));
@@ -66,6 +70,19 @@ export function useTheme() {
       },
       { signal },
     ),
+  );
+  document.addEventListener(
+    "workspace-theme",
+    (event) => {
+      const name = validPreference((event as CustomEvent<string>).detail);
+      if (!name) return;
+      preference = name;
+      try {
+        localStorage.setItem(themeConfig.storageKey, name);
+      } catch {}
+      apply();
+    },
+    { signal },
   );
   system.addEventListener("change", apply, { signal });
   window.addEventListener(

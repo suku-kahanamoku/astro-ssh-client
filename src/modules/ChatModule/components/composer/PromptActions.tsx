@@ -1,3 +1,4 @@
+import { ArrowUp } from "lucide-react";
 type Props = {
   start: boolean;
   disabled?: boolean;
@@ -28,10 +29,26 @@ export function PromptActions({
         className="btn btn-primary"
         type="submit"
         id={start ? "start-session" : "send-prompt"}
+        title={start ? undefined : "Odeslat"}
         disabled={missingProject || disabled || sending || !hasText || queued}
         hidden={queued && hasText}
       >
-        {sending ? "Odesílám…" : start ? "Spustit relaci" : "Odeslat"}
+        {start ? (
+          sending ? (
+            "Odesílám…"
+          ) : (
+            "Spustit relaci"
+          )
+        ) : (
+          <>
+            <span className="sr-only">{sending ? "Odesílám…" : "Odeslat"}</span>
+            {sending ? (
+              <span className="loading loading-spinner loading-xs" />
+            ) : (
+              <ArrowUp size={19} />
+            )}
+          </>
+        )}
       </button>
       {!start && (
         <>

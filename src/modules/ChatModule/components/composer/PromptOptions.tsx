@@ -1,3 +1,4 @@
+import { SlidersHorizontal } from "lucide-react";
 import { SearchSelect } from "../../../UIModule/components/SearchSelect";
 import { effortLabels } from "../../../CoreModule/contracts";
 import type { useModels } from "../../hooks/useModels";
@@ -7,6 +8,7 @@ export function PromptOptions({
   options: ReturnType<typeof useModels>;
 }) {
   const { models, model, effort, levels, changeModel, changeEffort } = options;
+  const selected = levels.find((level) => level === effort);
   return (
     <div className="prompt-options">
       <SearchSelect
@@ -32,8 +34,15 @@ export function PromptOptions({
           })) ?? []
         }
       />
-      <label>
-        Náročnost
+      <label
+        className="effort-setting"
+        title={
+          "Náročnost · " +
+          (selected ? effortLabels[selected] : effort || "Výchozí")
+        }
+      >
+        <SlidersHorizontal size={17} aria-hidden />
+        <span className="sr-only">Náročnost</span>
         <select
           id="prompt-effort"
           className="select select-sm"

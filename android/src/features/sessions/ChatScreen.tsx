@@ -21,6 +21,7 @@ import {
   Surface,
   styles,
 } from "../../ui/components";
+import { useReader, VoicePanel } from "./Voice";
 import { MessageCard } from "./MessageCard";
 import { SessionActions } from "./SessionActions";
 
@@ -64,7 +65,8 @@ export function ChatScreen({
     ]);
   };
   const send = useMutation({
-    mutationFn: () => client.prompt(id, project, validatePrompt(prompt)),
+    mutationFn: (text: string) =>
+      client.prompt(id, project, validatePrompt(text)),
     onSuccess: () => {
       setPrompt("");
       setQueued(true);
@@ -89,6 +91,21 @@ export function ChatScreen({
     },
   });
   const status = detail.data?.status.type ?? "idle";
+  useEffect(() => {
+    if (running(status)) setQueued(false);
+  }, [status]);
+  const voice = useReader(detail.data, async (text) => {
+    if (!detail.data || detail.data.archived || send.isPending)
+      throw Error("Relace není připravená.");
+    const mode =
+      running(status) || queued || detail.data.queue.length
+        ? "queue"
+        : "prompt";
+    await client.voicePrompt(id, project, validatePrompt(text), mode);
+    if (mode === "prompt") setQueued(true);
+    refresh();
+    return mode;
+  });
   return (
     <Page>
       <KeyboardAvoidingView style={styles.page} behavior="height">
@@ -99,7 +116,9 @@ export function ChatScreen({
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-          renderItem={({ item }) => <MessageCard message={item} />}
+          renderItem={({ item }) => (
+            <MessageCard message={item} reader={voice.reader} />
+          )}
           ItemSeparatorComponent={() => <View style={styles.listGap} />}
           onScroll={({ nativeEvent }) => {
             bottom.current =
@@ -161,10 +180,14 @@ export function ChatScreen({
           }
         />
         <Surface style={{ borderRadius: 0, gap: 8 }}>
+          <VoicePanel {...voice} />
           <Field
             label="Prompt"
             value={prompt}
-            onChangeText={setPrompt}
+            onChangeText={(value) => {
+              if (voice.state.conversation) voice.reader.stop();
+              setPrompt(value);
+            }}
             multiline
             maxLength={100000}
             placeholder="Napiš další zprávu…"
@@ -181,7 +204,7 @@ export function ChatScreen({
                 !detail.data || !prompt.trim() || running(status) || queued
               }
               busy={send.isPending}
-              onPress={() => send.mutate()}
+              onPress={() => send.mutate(prompt)}
             />
             {running(status) && (
               <Action

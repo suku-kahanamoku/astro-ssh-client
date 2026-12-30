@@ -122,6 +122,21 @@ export function createClient({ origin, username, password }: Credentials) {
   const terminal = (project: string, action: string) =>
     `terminal/${e(project)}/${action}`;
   return {
+    summarize: async (input: string, signal: AbortSignal) =>
+      (await request<{ text: string }>("speech-summary", { input }, signal))
+        .text,
+    discuss: async (
+      payload: import("../../../shared/business/speech").Discussion,
+      signal: AbortSignal,
+    ) =>
+      (
+        await request<{
+          answer: import("../../../shared/business/speech").VoiceReply;
+        }>("discuss", payload, signal)
+      ).answer,
+    speechEnabled: () => request<{ enabled: boolean }>("speech"),
+    speech: (input: string, speed: number, signal: AbortSignal) =>
+      request<{ audio: string }>("speech", { input, speed }, signal),
     projects: (signal?: AbortSignal) =>
       request<Project[]>("projects", undefined, signal),
     project: (id: string, signal?: AbortSignal) =>
@@ -155,6 +170,12 @@ export function createClient({ origin, username, password }: Credentials) {
         "sessions",
         body,
       ),
+    voicePrompt: (
+      id: string,
+      project: string,
+      prompt: string,
+      mode: "prompt" | "queue",
+    ) => request(session(id, project, mode), { prompt }),
     prompt: (id: string, project: string, prompt: string) =>
       request(session(id, project, "prompt"), { prompt }),
     deleteSession: (id: string, project: string) =>

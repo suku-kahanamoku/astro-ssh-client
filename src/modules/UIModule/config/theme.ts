@@ -8,13 +8,14 @@ export const themeConfig = {
   /** Světlý motiv: hodnota pro `data-theme` a barva pro `meta[name="theme-color"]`. */
   light: {
     name: "scaffold",
-    color: "#f8f7f3",
+    color: "#fbfcfa",
   },
   /** Tmavý motiv, aktivní pro `data-theme-mode="dark"`. */
   dark: {
     name: "scaffold-dark",
-    color: "#18221c",
+    color: "#191d20",
   },
+  oled: { name: "scaffold-oled", color: "#000000" },
 } as const;
 
 /** Motiv zapisovaný do kořene dokumentu, dokud návštěvník neodloží jiný. */

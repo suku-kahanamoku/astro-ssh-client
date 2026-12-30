@@ -1,4 +1,6 @@
-import { memo, useMemo, useRef } from "react";
+import { Copy, RotateCcw, ListTree, SquareTerminal } from "lucide-react";
+import { ReadButton } from "../../../VoiceModule/Voice";
+import { memo, useMemo } from "react";
 import MarkdownIt from "markdown-it";
 import type { ChatMessage } from "../../../CoreModule/contracts";
 import { toast } from "../../../UIModule/providers/notifications";
@@ -101,7 +103,6 @@ export const Message = memo(function Message({
   show,
   archived,
 }: Props) {
-  const article = useRef<HTMLElement>(null);
   const { info, parts } = message;
   const user = info.role === "user";
   const content = messageText(message);
@@ -109,26 +110,20 @@ export const Message = memo(function Message({
     /401|unauthorized|sign in|not authenticated|authentication required/i.test(
       text(record(record(info.error).data).message),
     );
-  function reuse() {
-    const selection = window.getSelection();
-    const excerpt =
-      selection &&
-      article.current?.contains(selection.anchorNode) &&
-      article.current.contains(selection.focusNode)
-        ? selection.toString().trim()
-        : "";
-    insert(user ? content : (excerpt || content).replace(/^/gm, "> ") + "\n\n");
-  }
   return (
     <>
       {parts.length > 0 && (
         <article
-          ref={article}
           className="workspace-message"
           data-role={info.role}
           data-message-id={info.id}
         >
           <div className="workspace-message-label">
+            {!user && (
+              <span className="agent-avatar">
+                <SquareTerminal size={17} aria-hidden />
+              </span>
+            )}
             <span>
               {user ? "Ty" : info.modelID ? "Codex · " + info.modelID : "Codex"}
             </span>
@@ -140,23 +135,36 @@ export const Message = memo(function Message({
             <Content key={i} part={part} user={user} />
           ))}
           <div className="message-actions">
+            {!user && content && <ReadButton message={message} />}
             {content && (
-              <button type="button" onClick={() => void copy(content)}>
-                Kopírovat
+              <button
+                type="button"
+                title="Kopírovat"
+                aria-label="Kopírovat"
+                onClick={() => void copy(content)}
+              >
+                <Copy size={16} />
               </button>
             )}
-            {content && !archived && (
+            {user && content && !archived && (
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={reuse}
+                aria-label="Použít znovu"
+                title="Použít znovu"
+                onClick={() => insert(content)}
               >
-                {user ? "Použít znovu" : "Citovat"}
+                <RotateCcw size={16} />
               </button>
             )}
             {!user && !archived && (
-              <button type="button" onClick={() => show(info.id)}>
-                Průběh
+              <button
+                type="button"
+                title="Průběh"
+                aria-label="Průběh"
+                onClick={() => show(info.id)}
+              >
+                <ListTree size={17} />
               </button>
             )}
           </div>
